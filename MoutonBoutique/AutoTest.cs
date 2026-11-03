@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -40,6 +41,8 @@ namespace MoutonBoutique
                 TesterConnexionEtStatistiques();
                 TesterAuthentification();
                 TesterRecherche();
+                TesterCrudClients();
+                TesterCrudProduits();
                 TesterFormulePanier();
                 TesterCreationCommande();
                 TesterDroitsVendeur();
@@ -135,6 +138,85 @@ namespace MoutonBoutique
             Verifier("filtre ville 'Angers' : au moins un client", parVille >= 1);
             Ecrire("   " + total + " clients, " + trouve + " pour 'mart', " +
                    parVille + " a Angers");
+        }
+
+        private static void TesterCrudClients()
+        {
+            Ecrire("-- CRUD client (procedure d'action + parametres) --");
+
+            int id = 0;
+
+            try
+            {
+                id = GestionClients.ajouter("Audit", "Verification", "1 rue du Test", "01000",
+                                           "Testville", "0611111111", "audit.client@example.fr");
+                Verifier("sp_ajouter_client : client cree (identifiant genere)", id > 0);
+
+                DataRow fiche = GestionClients.getTupleById(id);
+                Verifier("lecture du client cree", fiche != null &&
+                         Convert.ToString(fiche["nom"]) == "Audit");
+
+                GestionClients.modifier(id, "Audit", "Modifie", "2 rue du Test", "01000",
+                                        "Testville", "0622222222", "audit.client@example.fr");
+                fiche = GestionClients.getTupleById(id);
+                Verifier("modification du client", fiche != null &&
+                         Convert.ToString(fiche["prenom"]) == "Modifie");
+
+                Verifier("controle d'unicite de l'e-mail",
+                         GestionClients.emailExiste("audit.client@example.fr", 0));
+
+                bool clientCommandeProtege = false;
+                try
+                {
+                    GestionClients.supprimer(1);
+                }
+                catch (Exception)
+                {
+                    clientCommandeProtege = true;
+                }
+
+                Verifier("suppression d'un client commande refusee par la base",
+                         clientCommandeProtege);
+            }
+            finally
+            {
+                if (id > 0)
+                {
+                    GestionClients.supprimer(id);
+                }
+            }
+
+            Verifier("suppression du client de test", GestionClients.getTupleById(id) == null);
+        }
+
+        private static void TesterCrudProduits()
+        {
+            Ecrire("-- CRUD produit --");
+
+            int nombreAvant = GestionProduits.getNbTuples();
+            GestionProduits.ajouter("Produit de test", "Cree par la verification", 12.50m, 3,
+                                    string.Empty, 1, 1);
+
+            Verifier("creation d'un produit", GestionProduits.getNbTuples() == nombreAvant + 1);
+
+            DataTable recherche = GestionProduits.getTuplesByRecherche("Produit de test", 0);
+            Verifier("recherche du produit cree (procedure)", recherche.Rows.Count == 1);
+
+            if (recherche.Rows.Count == 1)
+            {
+                int id = Convert.ToInt32(recherche.Rows[0]["id"]);
+
+                GestionProduits.modifier(id, "Produit de test modifie", "Modifie", 15.90m, 7,
+                                         string.Empty, 2, 2);
+
+                DataRow fiche = GestionProduits.getTupleById(id);
+                Verifier("modification du produit", fiche != null &&
+                         Convert.ToDecimal(fiche["prix"]) == 15.90m &&
+                         Convert.ToInt32(fiche["stock"]) == 7);
+
+                GestionProduits.supprimer(id);
+                Verifier("suppression du produit", GestionProduits.getNbTuples() == nombreAvant);
+            }
         }
 
         private static void TesterFormulePanier()
