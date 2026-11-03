@@ -1,0 +1,24 @@
+# Sorties de compilation
+bin/
+obj/
+publish/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userprefs
+*.sln.docstates
+
+# Rapports générés par les contrôles automatiques
+selftest.log
+smokeui.log
+apercu_facture.png
+
+# Sujets / grilles d'évaluation (documents, pas du code)
+zAP*.docx
+
+# Divers
+*.log
+Thumbs.db
+desktop.ini
