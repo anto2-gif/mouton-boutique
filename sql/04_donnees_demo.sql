@@ -74,3 +74,32 @@ ON DUPLICATE KEY UPDATE
     prenom = VALUES(prenom),
     ville  = VALUES(ville),
     email  = VALUES(email);
+
+-- ---------------------------------------------------------------------
+--  Commandes de demonstration
+--  La commande 1 rattachee au client 1 garantit la protection contre la
+--  suppression (cle etrangere ON DELETE RESTRICT) et alimente les tests PDF.
+-- ---------------------------------------------------------------------
+INSERT INTO commande (id, `date`, idClient, total, statut) VALUES
+    (1, '2026-10-15 10:30:00', 1, 659.40, 'validee'),
+    (2, '2026-10-20 14:15:00', 2, 890.00, 'validee'),
+    (3, '2026-11-02 09:45:00', 3, 840.00, 'validee')
+ON DUPLICATE KEY UPDATE
+    `date`   = VALUES(`date`),
+    idClient = VALUES(idClient),
+    total    = VALUES(total),
+    statut   = VALUES(statut);
+
+-- ---------------------------------------------------------------------
+--  Lignes de commande
+--  Alimentent le detail des commandes et le calcul de la TVA / total
+-- ---------------------------------------------------------------------
+INSERT IGNORE INTO lignedecommande (idCommande, idProduit, quantite, prixUnitaire) VALUES
+    (1, 1,  2, 289.90),
+    (1, 11, 4, 19.90),
+    (2, 4,  1, 890.00),
+    (3, 9,  2, 420.00);
+
+-- Recalcul du total par la fonction stockee pour chaque commande
+UPDATE commande SET total = fn_total_commande(id) WHERE id IN (1, 2, 3);
+

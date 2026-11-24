@@ -40,6 +40,7 @@ USE mouton_boutique;
 
 INSERT INTO users (identifiant, password, nom, role) VALUES
     ('grandChef',  'PBKDF2$100000$48ddd6673cbfc776d15423f263f4c4f6$8be5be669ea618c9e24834055588b6cd9de3fc70e0a8871007cd9e0834ac0b63', 'Grand Chef', 'admin'),
+    ('admin',      'PBKDF2$100000$48ddd6673cbfc776d15423f263f4c4f6$8be5be669ea618c9e24834055588b6cd9de3fc70e0a8871007cd9e0834ac0b63', 'Administrateur', 'admin'),
     ('petitChef',  'PBKDF2$100000$464b6ff76892bb0c898e4550473f8d79$7297cdfc217ca43d11e8dce35d20645f65a57208b933311f7743728e68bff365', 'Petit Chef', 'user'),
     ('commercial', 'PBKDF2$100000$780c7c6d56cda41afa92e3e9d7f5343b$a033386d0e6d9a0a437fe2bab93af203aaa034b05ff46ef66c263642e99bf771', 'Service commercial', 'user')
 ON DUPLICATE KEY UPDATE

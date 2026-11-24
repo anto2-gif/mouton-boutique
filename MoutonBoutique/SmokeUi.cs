@@ -37,6 +37,10 @@ namespace MoutonBoutique
             try
             {
                 admin = GestionUtilisateurs.verifierIdentifiants("grandChef", "Admin@2026");
+                if (admin == null)
+                {
+                    throw new InvalidOperationException("Identifiants grandChef / Admin@2026 invalides.");
+                }
                 GestionBoutique.seConnecter("admin");
                 Ecrire("[ OK ] authentification administrateur");
             }
@@ -154,6 +158,9 @@ namespace MoutonBoutique
                         }
                     }
                 });
+
+                commandes?.Dispose();
+                principal?.Dispose();
             }
 
             Ecrire(string.Empty);

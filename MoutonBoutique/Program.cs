@@ -26,15 +26,13 @@ namespace MoutonBoutique
             if (args != null && args.Length > 0 &&
                 string.Equals(args[0], "--selftest", StringComparison.OrdinalIgnoreCase))
             {
-                Environment.ExitCode = AutoTest.Executer();
-                return;
+                Environment.Exit(AutoTest.Executer());
             }
 
             if (args != null && args.Length > 0 &&
                 string.Equals(args[0], "--smokeui", StringComparison.OrdinalIgnoreCase))
             {
-                Environment.ExitCode = SmokeUi.Executer();
-                return;
+                Environment.Exit(SmokeUi.Executer());
             }
 
             CultureInfo culture = new CultureInfo("fr-FR");

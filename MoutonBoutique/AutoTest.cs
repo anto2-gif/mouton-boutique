@@ -144,6 +144,10 @@ namespace MoutonBoutique
         {
             Ecrire("-- CRUD client (procedure d'action + parametres) --");
 
+            // Nettoyage préalable en cas d'exécution interrompue
+            GestionBoutique.executerRequeteAction(
+                "DELETE FROM client WHERE email = 'audit.client@example.fr'");
+
             int id = 0;
 
             try
@@ -184,6 +188,9 @@ namespace MoutonBoutique
                 {
                     GestionClients.supprimer(id);
                 }
+
+                GestionBoutique.executerRequeteAction(
+                    "DELETE FROM client WHERE email = 'audit.client@example.fr'");
             }
 
             Verifier("suppression du client de test", GestionClients.getTupleById(id) == null);
@@ -193,29 +200,42 @@ namespace MoutonBoutique
         {
             Ecrire("-- CRUD produit --");
 
+            // Nettoyage préalable en cas d'exécution interrompue
+            GestionBoutique.executerRequeteAction(
+                "DELETE FROM produit WHERE nom LIKE 'Produit de test%'");
+
             int nombreAvant = GestionProduits.getNbTuples();
-            GestionProduits.ajouter("Produit de test", "Cree par la verification", 12.50m, 3,
-                                    string.Empty, 1, 1);
 
-            Verifier("creation d'un produit", GestionProduits.getNbTuples() == nombreAvant + 1);
-
-            DataTable recherche = GestionProduits.getTuplesByRecherche("Produit de test", 0);
-            Verifier("recherche du produit cree (procedure)", recherche.Rows.Count == 1);
-
-            if (recherche.Rows.Count == 1)
+            try
             {
-                int id = Convert.ToInt32(recherche.Rows[0]["id"]);
+                GestionProduits.ajouter("Produit de test", "Cree par la verification", 12.50m, 3,
+                                        string.Empty, 1, 1);
 
-                GestionProduits.modifier(id, "Produit de test modifie", "Modifie", 15.90m, 7,
-                                         string.Empty, 2, 2);
+                Verifier("creation d'un produit", GestionProduits.getNbTuples() == nombreAvant + 1);
 
-                DataRow fiche = GestionProduits.getTupleById(id);
-                Verifier("modification du produit", fiche != null &&
-                         Convert.ToDecimal(fiche["prix"]) == 15.90m &&
-                         Convert.ToInt32(fiche["stock"]) == 7);
+                DataTable recherche = GestionProduits.getTuplesByRecherche("Produit de test", 0);
+                Verifier("recherche du produit cree (procedure)", recherche.Rows.Count == 1);
 
-                GestionProduits.supprimer(id);
-                Verifier("suppression du produit", GestionProduits.getNbTuples() == nombreAvant);
+                if (recherche.Rows.Count >= 1)
+                {
+                    int id = Convert.ToInt32(recherche.Rows[0]["id"]);
+
+                    GestionProduits.modifier(id, "Produit de test modifie", "Modifie", 15.90m, 7,
+                                             string.Empty, 2, 2);
+
+                    DataRow fiche = GestionProduits.getTupleById(id);
+                    Verifier("modification du produit", fiche != null &&
+                             Convert.ToDecimal(fiche["prix"]) == 15.90m &&
+                             Convert.ToInt32(fiche["stock"]) == 7);
+
+                    GestionProduits.supprimer(id);
+                    Verifier("suppression du produit", GestionProduits.getNbTuples() == nombreAvant);
+                }
+            }
+            finally
+            {
+                GestionBoutique.executerRequeteAction(
+                    "DELETE FROM produit WHERE nom LIKE 'Produit de test%'");
             }
         }
 
