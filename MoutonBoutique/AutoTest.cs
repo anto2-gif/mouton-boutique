@@ -13,10 +13,10 @@ namespace MoutonBoutique
     ///
     /// Utilisation :  MoutonBoutique.exe --selftest
     ///
-    /// Contrôle la connexion, l'authentification, les procédures stockées,
-    /// la fonction, les triggers (stock et total) et les droits MySQL des
-    /// deux comptes. Le rapport est écrit dans selftest.log ; le code de
-    /// sortie vaut 0 si tous les contrôles passent, 1 sinon.
+    /// Contrôle la connexion, la politique de mots de passe et l'authentification
+    /// PBKDF2 avec des comptes éphémères (aucun compte de démonstration),
+    /// les procédures stockées sur `produits` et `client`, la fonction,
+    /// les triggers (stock et total) et le moindre privilège MySQL.
     /// </summary>
     internal static class AutoTest
     {
@@ -108,21 +108,46 @@ namespace MoutonBoutique
 
         private static void TesterAuthentification()
         {
-            Ecrire("-- Authentification (table users, PBKDF2) --");
+            Ecrire("-- Authentification (PBKDF2, politique stricte, zero compte demo) --");
 
-            Utilisateur admin = GestionUtilisateurs.verifierIdentifiants("grandChef", "Admin@2026");
-            Verifier("connexion grandChef / Admin@2026", admin != null);
-            Verifier("role administrateur reconnu", admin != null && admin.EstAdmin);
+            string errFaible;
+            Verifier("mot de passe faible refuse par la politique",
+                     !GestionUtilisateurs.MotDePasseRobuste("admin123", out errFaible));
 
-            Utilisateur vendeur = GestionUtilisateurs.verifierIdentifiants("petitChef", "Vendeur@2026");
-            Verifier("connexion petitChef / Vendeur@2026", vendeur != null);
-            Verifier("role vendeur reconnu", vendeur != null && !vendeur.EstAdmin);
+            string suffixe = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string idAdmin = "__selftest_admin_" + suffixe;
+            string idVendeur = "__selftest_user_" + suffixe;
+            string mdpAdmin = "Adm!" + Guid.NewGuid().ToString("N").Substring(0, 10) + "9A";
+            string mdpVendeur = "Vnd!" + Guid.NewGuid().ToString("N").Substring(0, 10) + "9B";
 
-            Utilisateur intrus = GestionUtilisateurs.verifierIdentifiants("grandChef", "mauvais");
-            Verifier("mot de passe erroné refusé", intrus == null);
+            int pkAdmin = 0;
+            int pkVendeur = 0;
 
-            Utilisateur inconnu = GestionUtilisateurs.verifierIdentifiants("inconnu", "Admin@2026");
-            Verifier("identifiant inconnu refusé", inconnu == null);
+            try
+            {
+                pkAdmin = GestionUtilisateurs.CreerUtilisateur(idAdmin, "Audit Admin", mdpAdmin, "admin");
+                pkVendeur = GestionUtilisateurs.CreerUtilisateur(idVendeur, "Audit Vendeur", mdpVendeur, "user");
+
+                Verifier("creation compte administrateur ephemere", pkAdmin > 0);
+                Verifier("creation compte vendeur ephemere", pkVendeur > 0);
+
+                Utilisateur admin = GestionUtilisateurs.verifierIdentifiants(idAdmin, mdpAdmin);
+                Verifier("authentification administrateur PBKDF2", admin != null && admin.EstAdmin);
+
+                Utilisateur vendeur = GestionUtilisateurs.verifierIdentifiants(idVendeur, mdpVendeur);
+                Verifier("authentification vendeur PBKDF2", vendeur != null && !vendeur.EstAdmin);
+
+                Utilisateur intrus = GestionUtilisateurs.verifierIdentifiants(idAdmin, "MauvaisMotDePasse!99");
+                Verifier("mot de passe errone refuse", intrus == null);
+
+                Utilisateur inconnu = GestionUtilisateurs.verifierIdentifiants("inconnu_" + suffixe, mdpAdmin);
+                Verifier("identifiant inconnu refuse", inconnu == null);
+            }
+            finally
+            {
+                GestionBoutique.executerRequeteAction(
+                    "DELETE FROM users WHERE identifiant LIKE '__selftest_%'");
+            }
         }
 
         private static void TesterRecherche()
@@ -144,7 +169,6 @@ namespace MoutonBoutique
         {
             Ecrire("-- CRUD client (procedure d'action + parametres) --");
 
-            // Nettoyage préalable en cas d'exécution interrompue
             GestionBoutique.executerRequeteAction(
                 "DELETE FROM client WHERE email = 'audit.client@example.fr'");
 
@@ -198,35 +222,38 @@ namespace MoutonBoutique
 
         private static void TesterCrudProduits()
         {
-            Ecrire("-- CRUD produit --");
+            Ecrire("-- CRUD produits (table unifiee `produits`) --");
 
-            // Nettoyage préalable en cas d'exécution interrompue
             GestionBoutique.executerRequeteAction(
-                "DELETE FROM produit WHERE nom LIKE 'Produit de test%'");
+                "DELETE FROM produits WHERE name LIKE 'Produit de test%'");
 
             int nombreAvant = GestionProduits.getNbTuples();
 
             try
             {
-                GestionProduits.ajouter("Produit de test", "Cree par la verification", 12.50m, 3,
-                                        string.Empty, 1, 1);
+                GestionProduits.ajouter("Produit de test", "fenetre", "bois",
+                                        "Cree par la verification", 125.50m, 3,
+                                        "Uw 1.1 W/m²K", "100x120 cm", "Chene",
+                                        string.Empty, true, 1, 1);
 
-                Verifier("creation d'un produit", GestionProduits.getNbTuples() == nombreAvant + 1);
+                Verifier("creation d'un produit dans `produits`", GestionProduits.getNbTuples() == nombreAvant + 1);
 
                 DataTable recherche = GestionProduits.getTuplesByRecherche("Produit de test", 0);
-                Verifier("recherche du produit cree (procedure)", recherche.Rows.Count == 1);
+                Verifier("recherche du produit cree (sp_rechercher_produits)", recherche.Rows.Count == 1);
 
                 if (recherche.Rows.Count >= 1)
                 {
                     int id = Convert.ToInt32(recherche.Rows[0]["id"]);
 
-                    GestionProduits.modifier(id, "Produit de test modifie", "Modifie", 15.90m, 7,
-                                             string.Empty, 2, 2);
+                    GestionProduits.modifier(id, "Produit de test modifie", "porte", "alu",
+                                             "Modifie", 159.90m, 7, "Uw 0.9 W/m²K",
+                                             "90x215 cm", "Anthracite", string.Empty, true, 2, 2);
 
                     DataRow fiche = GestionProduits.getTupleById(id);
-                    Verifier("modification du produit", fiche != null &&
-                             Convert.ToDecimal(fiche["prix"]) == 15.90m &&
-                             Convert.ToInt32(fiche["stock"]) == 7);
+                    Verifier("modification du produit dans `produits`", fiche != null &&
+                             Convert.ToDecimal(fiche["prix_unitaire"]) == 159.90m &&
+                             Convert.ToInt32(fiche["stock"]) == 7 &&
+                             Convert.ToString(fiche["material_label"]) == "Aluminium");
 
                     GestionProduits.supprimer(id);
                     Verifier("suppression du produit", GestionProduits.getNbTuples() == nombreAvant);
@@ -235,7 +262,7 @@ namespace MoutonBoutique
             finally
             {
                 GestionBoutique.executerRequeteAction(
-                    "DELETE FROM produit WHERE nom LIKE 'Produit de test%'");
+                    "DELETE FROM produits WHERE name LIKE 'Produit de test%'");
             }
         }
 
@@ -328,16 +355,26 @@ namespace MoutonBoutique
 
         private static void TesterDroitsVendeur()
         {
-            Ecrire("-- Droits MySQL du compte vendeur --");
+            Ecrire("-- Droits MySQL du compte vendeur (moindre privilege) --");
 
             GestionBoutique.seConnecter("user");
             Verifier("connexion MySQL (compte vendeur)", GestionBoutique.EstConnecte);
 
             int lecture = GestionProduits.getNbTuples();
-            Verifier("le vendeur peut consulter le catalogue", lecture > 0);
+            Verifier("le vendeur peut consulter le catalogue `produits`", lecture > 0);
+
+            bool lectureUsersRefusee = false;
+            try
+            {
+                GestionBoutique.getEntierScalaire("SELECT COUNT(*) FROM users");
+            }
+            catch (Exception)
+            {
+                lectureUsersRefusee = true;
+            }
+            Verifier("le vendeur ne peut pas lire la table `users` (droits MySQL)", lectureUsersRefusee);
 
             bool ecritureRefusee = false;
-
             try
             {
                 GestionBoutique.executerRequeteAction(
@@ -347,7 +384,6 @@ namespace MoutonBoutique
             {
                 ecritureRefusee = true;
             }
-
             Verifier("le vendeur ne peut pas inserer un client (droits MySQL)", ecritureRefusee);
 
             int nombreAvant = GestionCommandes.getNbCommandes();
@@ -365,7 +401,6 @@ namespace MoutonBoutique
             Verifier("le vendeur peut creer une commande (procedure autorisee)", commandeCreee > 0);
 
             bool suppressionRefusee = false;
-
             try
             {
                 GestionCommandes.supprimerCommande(commandeCreee);
@@ -374,9 +409,7 @@ namespace MoutonBoutique
             {
                 suppressionRefusee = true;
             }
-
-            Verifier("le vendeur ne peut pas supprimer une commande (droits MySQL)",
-                     suppressionRefusee);
+            Verifier("le vendeur ne peut pas supprimer une commande (droits MySQL)", suppressionRefusee);
 
             // Nettoyage avec le compte administrateur uniquement
             GestionBoutique.seConnecter("admin");

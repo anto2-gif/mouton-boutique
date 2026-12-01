@@ -63,24 +63,37 @@ CREATE TABLE IF NOT EXISTS client (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
--- produit : catalogue
+-- produits : catalogue unifie (application Windows + site web)
 -- stock est decremente automatiquement par le trigger
+-- prix_unitaire porte le prix exact TTC ; prix porte le libelle vitrine
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS produit (
-    id            INT(11)       NOT NULL AUTO_INCREMENT,
-    nom           VARCHAR(100)  NOT NULL,
-    description   VARCHAR(255)  DEFAULT NULL,
-    prix          DECIMAL(8,2)  NOT NULL DEFAULT 0.00,
-    stock         INT(11)       NOT NULL DEFAULT 0,
-    image         VARCHAR(255)  DEFAULT NULL,
-    idCategorie   INT(11)       DEFAULT NULL,
-    idFournisseur INT(11)       DEFAULT NULL,
+CREATE TABLE IF NOT EXISTS produits (
+    id             INT(11)       NOT NULL AUTO_INCREMENT,
+    name           VARCHAR(150)  NOT NULL,
+    type           VARCHAR(50)   NOT NULL DEFAULT 'autre',
+    material       VARCHAR(50)   NOT NULL DEFAULT 'autre',
+    material_label VARCHAR(50)   DEFAULT NULL,
+    type_label     VARCHAR(50)   DEFAULT NULL,
+    description    TEXT          DEFAULT NULL,
+    prix           VARCHAR(100)  DEFAULT NULL,
+    prix_unitaire  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    stock          INT(11)       NOT NULL DEFAULT 0,
+    uw             VARCHAR(50)   DEFAULT NULL,
+    dimensions     VARCHAR(150)  DEFAULT NULL,
+    couleurs       VARCHAR(200)  DEFAULT NULL,
+    image          VARCHAR(255)  DEFAULT NULL,
+    active         TINYINT(1)    NOT NULL DEFAULT 1,
+    categorie_id   INT(11)       DEFAULT NULL,
+    fournisseur_id INT(11)       DEFAULT NULL,
+    created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_produit_nom (nom),
-    KEY produit_ibfk_1 (idCategorie),
-    KEY produit_ibfk_2 (idFournisseur),
-    CONSTRAINT produit_ibfk_1 FOREIGN KEY (idCategorie)   REFERENCES categorie (id)   ON DELETE SET NULL,
-    CONSTRAINT produit_ibfk_2 FOREIGN KEY (idFournisseur) REFERENCES fournisseur (id) ON DELETE SET NULL
+    KEY idx_produits_name (name),
+    KEY idx_produits_active (active),
+    KEY produits_ibfk_1 (categorie_id),
+    KEY produits_ibfk_2 (fournisseur_id),
+    CONSTRAINT produits_ibfk_1 FOREIGN KEY (categorie_id)   REFERENCES categorie (id)   ON DELETE SET NULL,
+    CONSTRAINT produits_ibfk_2 FOREIGN KEY (fournisseur_id) REFERENCES fournisseur (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -122,12 +135,12 @@ CREATE TABLE IF NOT EXISTS commande (
 CREATE TABLE IF NOT EXISTS lignedecommande (
     idCommande   INT(11)      NOT NULL,
     idProduit    INT(11)      NOT NULL,
-    quantite     INT(11)      NOT NULL DEFAULT 1,
-    prixUnitaire DECIMAL(8,2) NOT NULL DEFAULT 0.00,
+    quantite     INT(11)       NOT NULL DEFAULT 1,
+    prixUnitaire DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     PRIMARY KEY (idCommande, idProduit),
     KEY lignedecommande_ibfk_2 (idProduit),
     CONSTRAINT lignedecommande_ibfk_1 FOREIGN KEY (idCommande) REFERENCES commande (id) ON DELETE RESTRICT,
-    CONSTRAINT lignedecommande_ibfk_2 FOREIGN KEY (idProduit)  REFERENCES produit (id)  ON DELETE RESTRICT
+    CONSTRAINT lignedecommande_ibfk_2 FOREIGN KEY (idProduit)  REFERENCES produits (id)  ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

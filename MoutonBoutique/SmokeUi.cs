@@ -13,10 +13,9 @@ namespace MoutonBoutique
     ///
     /// Utilisation :  MoutonBoutique.exe --smokeui
     ///
-    /// Construit chaque formulaire et déclenche le chargement de ses données
-    /// (tableau de bord, clients, produits, commandes, fiches, PDF) afin de
-    /// détecter une erreur de liaison ou de mise en page avant la démonstration.
-    /// Le rapport est écrit dans smokeui.log.
+    /// Utilise un compte administrateur éphémère (supprimé en fin de test)
+    /// pour construire chaque formulaire et vérifier le chargement de `produits`,
+    /// `client`, `commande`, `users` et la génération du PDF.
     /// </summary>
     internal static class SmokeUi
     {
@@ -32,26 +31,23 @@ namespace MoutonBoutique
             Ecrire("Date : " + DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"));
             Ecrire(string.Empty);
 
+            string idTemp = "__smokeui_admin_" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            string mdpTemp = "Smk!" + Guid.NewGuid().ToString("N").Substring(0, 10) + "9Z";
             Utilisateur admin = null;
 
             try
             {
-                admin = GestionUtilisateurs.verifierIdentifiants("grandChef", "Admin@2026");
+                GestionBoutique.seConnecter("admin");
+                GestionUtilisateurs.CreerUtilisateur(idTemp, "Smoke Test Admin", mdpTemp, "admin");
+                admin = GestionUtilisateurs.verifierIdentifiants(idTemp, mdpTemp);
+
                 if (admin == null)
                 {
-                    throw new InvalidOperationException("Identifiants grandChef / Admin@2026 invalides.");
+                    throw new InvalidOperationException("Authentification de test impossible.");
                 }
-                GestionBoutique.seConnecter("admin");
-                Ecrire("[ OK ] authentification administrateur");
-            }
-            catch (Exception ex)
-            {
-                echecs++;
-                Ecrire("[ECHEC] authentification : " + ex.Message);
-            }
 
-            if (admin != null)
-            {
+                Ecrire("[ OK ] authentification administrateur (compte ephemere)");
+
                 FrmDemarrage principal = null;
 
                 Etape("FrmDemarrage : construction", () =>
@@ -63,7 +59,7 @@ namespace MoutonBoutique
                 if (principal != null)
                 {
                     foreach (string page in new[]
-                             { "ShowDashboard", "ShowClients", "ShowProduits", "ShowCommandes", "ShowDashboard" })
+                             { "ShowDashboard", "ShowClients", "ShowProduits", "ShowCommandes", "ShowUtilisateurs", "ShowDashboard" })
                     {
                         string nomPage = page;
 
@@ -86,32 +82,50 @@ namespace MoutonBoutique
 
                 Etape("FrmAjoutModifClient : ajout", () =>
                 {
-                    FrmAjoutModifClient formulaire = new FrmAjoutModifClient(admin, null);
-                    formulaire.CreateControl();
+                    using (FrmAjoutModifClient formulaire = new FrmAjoutModifClient(admin, null))
+                    {
+                        formulaire.CreateControl();
+                    }
                 });
 
                 Etape("FrmAjoutModifClient : modification (id 1)", () =>
                 {
-                    FrmAjoutModifClient formulaire = new FrmAjoutModifClient(admin, 1);
-                    formulaire.CreateControl();
+                    using (FrmAjoutModifClient formulaire = new FrmAjoutModifClient(admin, 1))
+                    {
+                        formulaire.CreateControl();
+                    }
                 });
 
                 Etape("FrmAjoutModifProduit : ajout", () =>
                 {
-                    FrmAjoutModifProduit formulaire = new FrmAjoutModifProduit(admin, null);
-                    formulaire.CreateControl();
+                    using (FrmAjoutModifProduit formulaire = new FrmAjoutModifProduit(admin, null))
+                    {
+                        formulaire.CreateControl();
+                    }
                 });
 
                 Etape("FrmAjoutModifProduit : modification (id 1)", () =>
                 {
-                    FrmAjoutModifProduit formulaire = new FrmAjoutModifProduit(admin, 1);
-                    formulaire.CreateControl();
+                    using (FrmAjoutModifProduit formulaire = new FrmAjoutModifProduit(admin, 1))
+                    {
+                        formulaire.CreateControl();
+                    }
+                });
+
+                Etape("FrmAjoutModifUser : creation", () =>
+                {
+                    using (FrmAjoutModifUser formulaire = new FrmAjoutModifUser())
+                    {
+                        formulaire.CreateControl();
+                    }
                 });
 
                 Etape("FrmLogin : construction", () =>
                 {
-                    FrmLogin formulaire = new FrmLogin();
-                    formulaire.CreateControl();
+                    using (FrmLogin formulaire = new FrmLogin())
+                    {
+                        formulaire.CreateControl();
+                    }
                 });
 
                 Etape("FacturePdf : generation du PDF de la commande 1", () =>
@@ -128,7 +142,6 @@ namespace MoutonBoutique
 
                 Etape("Apercu du recapitulatif (mise en page)", () =>
                 {
-                    // On imprime dans un Graphics hors écran pour valider la mise en page
                     using (FactureDocument doc = new FactureDocument
                     {
                         Entete = GestionCommandes.getEnteteCommande(1),
@@ -161,6 +174,24 @@ namespace MoutonBoutique
 
                 commandes?.Dispose();
                 principal?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                echecs++;
+                Ecrire("[ECHEC] Verification interrompue : " + ex.Message);
+            }
+            finally
+            {
+                try
+                {
+                    GestionBoutique.seConnecter("admin");
+                    GestionBoutique.executerRequeteAction(
+                        "DELETE FROM users WHERE identifiant LIKE '__smokeui_%'");
+                }
+                catch (Exception)
+                {
+                    // ignoré
+                }
             }
 
             Ecrire(string.Empty);

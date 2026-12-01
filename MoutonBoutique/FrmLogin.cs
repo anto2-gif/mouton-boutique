@@ -7,12 +7,12 @@ using MySqlConnector;
 namespace MoutonBoutique
 {
     /// <summary>
-    /// Formulaire d'authentification.
+    /// Formulaire d'authentification sécurisée.
     ///
-    /// Les identifiants sont vérifiés dans la table users (mot de passe haché
-    /// en PBKDF2). Le rôle retourné détermine ensuite le compte MySQL utilisé
-    /// par l'application : administrateur (tous droits) ou vendeur (lecture et
-    /// procédures de commande uniquement).
+    /// Les identifiants sont vérifiés dans la table users (PBKDF2-HMAC-SHA256,
+    /// 100 000 itérations). Aucun compte de démonstration n'est intégré.
+    /// Si aucun administrateur n'existe en base au lancement, l'assistant de
+    /// configuration du premier administrateur est proposé automatiquement.
     /// </summary>
     public class FrmLogin : Form
     {
@@ -21,6 +21,7 @@ namespace MoutonBoutique
         private Button btnLogin;
         private Label lblError;
         private int tentatives;
+        private bool verificationPremierLancementEffectuee;
 
         /// <summary>Utilisateur authentifié (null tant que la connexion échoue).</summary>
         public Utilisateur UtilisateurConnecte { get; private set; }
@@ -33,7 +34,7 @@ namespace MoutonBoutique
         private void InitializeComponent()
         {
             this.Text = "Connexion - Mouton Boutique";
-            this.ClientSize = new Size(460, 430);
+            this.ClientSize = new Size(460, 420);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(248, 249, 250);
             this.Font = new Font("Segoe UI", 10F);
@@ -61,7 +62,7 @@ namespace MoutonBoutique
 
             Label lblTitle = new Label
             {
-                Text = "🔒 Connexion à l'application",
+                Text = "🔒 Connexion sécurisée",
                 Font = new Font("Segoe UI", 13F, FontStyle.Bold),
                 AutoSize = true,
                 Location = new Point(40, 118),
@@ -95,13 +96,14 @@ namespace MoutonBoutique
                 Location = new Point(40, 260),
                 Width = 370,
                 PasswordChar = '•',
+                ShortcutsEnabled = false,
                 Font = new Font("Segoe UI", 12F)
             };
 
             btnLogin = new Button
             {
                 Text = "Se connecter",
-                Location = new Point(40, 310),
+                Location = new Point(40, 315),
                 Width = 370,
                 Height = 45,
                 BackColor = Color.FromArgb(52, 152, 219),
@@ -116,27 +118,11 @@ namespace MoutonBoutique
             lblError = new Label
             {
                 ForeColor = Color.FromArgb(192, 57, 43),
-                Location = new Point(40, 362),
-                Size = new Size(370, 40),
+                Location = new Point(40, 368),
+                Size = new Size(370, 42),
                 Visible = false,
                 Font = new Font("Segoe UI", 9F)
             };
-
-            LinkLabel lnkComptes = new LinkLabel
-            {
-                Text = "Comptes de démonstration",
-                Location = new Point(40, 395),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 8.5F),
-                LinkColor = Color.FromArgb(120, 130, 140)
-            };
-            lnkComptes.LinkClicked += (s, e) => MessageBox.Show(
-                "Comptes disponibles :\n\n" +
-                "• grandChef / Admin@2026  (administrateur)\n" +
-                "• petitChef / Vendeur@2026  (vendeur)\n" +
-                "• commercial / Vente@2026  (vendeur)",
-                "Comptes de démonstration",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             this.Controls.Add(lblUser);
             this.Controls.Add(txtUsername);
@@ -144,10 +130,44 @@ namespace MoutonBoutique
             this.Controls.Add(txtPassword);
             this.Controls.Add(btnLogin);
             this.Controls.Add(lblError);
-            this.Controls.Add(lnkComptes);
 
             this.AcceptButton = btnLogin;
-            this.Shown += (s, e) => txtUsername.Focus();
+            this.Shown += FrmLogin_Shown;
+        }
+
+        private void FrmLogin_Shown(object sender, EventArgs e)
+        {
+            if (verificationPremierLancementEffectuee)
+            {
+                txtUsername.Focus();
+                return;
+            }
+
+            verificationPremierLancementEffectuee = true;
+
+            try
+            {
+                if (GestionUtilisateurs.NombreAdministrateurs() == 0)
+                {
+                    using (FrmAjoutModifUser init = new FrmAjoutModifUser(initialisationPremierAdmin: true))
+                    {
+                        if (init.ShowDialog(this) == DialogResult.OK &&
+                            !string.IsNullOrEmpty(init.IdentifiantCree))
+                        {
+                            txtUsername.Text = init.IdentifiantCree;
+                            txtPassword.Focus();
+                            return;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Si la base est inaccessible au lancement, la gestion d'erreur
+                // s'affichera proprement lors de la tentative de connexion.
+            }
+
+            txtUsername.Focus();
         }
 
         private void BtnLogin_Click(object sender, EventArgs e)
@@ -169,12 +189,19 @@ namespace MoutonBoutique
                 if (utilisateur == null)
                 {
                     tentatives++;
+                    txtPassword.Text = string.Empty;
                     AfficherErreur("Identifiant ou mot de passe incorrect.");
 
                     if (tentatives >= 5)
                     {
                         btnLogin.Enabled = false;
-                        AfficherErreur("Trop de tentatives. Relancez l'application.");
+                        txtUsername.Enabled = false;
+                        txtPassword.Enabled = false;
+                        AfficherErreur("Compte verrouillé après 5 tentatives infructueuses. Relancez l'application.");
+                    }
+                    else
+                    {
+                        txtPassword.Focus();
                     }
 
                     return;

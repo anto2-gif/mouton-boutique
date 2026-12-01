@@ -9,11 +9,11 @@ namespace GestionBD.MySQL
     ///
     /// Deux comptes MySQL aux droits différents sont utilisés :
     ///   - mouton_admin   : tous les droits (profil Administrateur) ;
-    ///   - mouton_vendeur : lecture + exécution des procédures (profil Vendeur).
+    ///   - mouton_vendeur : lecture des tables métier et exécution des seules
+    ///                      procédures autorisées (profil Vendeur, sans accès à users).
     ///
-    /// L'application ouvre la connexion avec le compte correspondant au rôle
-    /// de l'utilisateur authentifié : les droits sont donc réellement portés
-    /// par le SGBD, et pas seulement par l'interface.
+    /// Les chaînes de connexion sont externalisées dans App.config ; aucun mot
+    /// de passe n'est codé en dur dans le code source.
     /// </summary>
     public static class MysqlConfig
     {
@@ -21,16 +21,8 @@ namespace GestionBD.MySQL
         public const string BASE = "mouton_boutique";
         public const uint PORT = 3306;
 
-        public const string UTILISATEUR_ADMIN = "mouton_admin";
-        public const string MOT_DE_PASSE_ADMIN = "AdminBoutique2026!";
-
-        public const string UTILISATEUR_VENDEUR = "mouton_vendeur";
-        public const string MOT_DE_PASSE_VENDEUR = "VendeurBoutique2026!";
-
         /// <summary>
-        /// Retourne la chaîne de connexion adaptée au rôle.
-        /// Les chaînes sont définies dans App.config ; à défaut, elles sont
-        /// reconstruites à partir des constantes ci-dessus.
+        /// Retourne la chaîne de connexion adaptée au rôle depuis App.config.
         /// </summary>
         /// <param name="role">"admin" ou "user"</param>
         public static string ChaineConnexion(string role)
@@ -44,13 +36,13 @@ namespace GestionBD.MySQL
                 return parametrage.ConnectionString;
             }
 
-            return Construire(estAdmin ? UTILISATEUR_ADMIN : UTILISATEUR_VENDEUR,
-                              estAdmin ? MOT_DE_PASSE_ADMIN : MOT_DE_PASSE_VENDEUR);
+            throw new ConfigurationErrorsException(
+                "La chaîne de connexion \"" + nomChaine + "\" est absente ou vide dans le fichier de configuration.");
         }
 
         /// <summary>
-        /// Construit une chaîne de connexion propre (jamais par concaténation),
-        /// ce qui évite toute injection dans les paramètres de connexion.
+        /// Construit une chaîne de connexion propre via MySqlConnectionStringBuilder
+        /// (jamais par concaténation).
         /// </summary>
         public static string Construire(string utilisateur, string motDePasse)
         {

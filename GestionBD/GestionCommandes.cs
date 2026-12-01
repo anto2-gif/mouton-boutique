@@ -144,11 +144,11 @@ namespace GestionBD.MySQL
         public static DataTable getLignesCommande(int idCommande)
         {
             return GestionBoutique.getTuplesRequeteSelect(
-                "SELECT l.idProduit, p.nom AS Produit, l.quantite AS Quantite, " +
+                "SELECT l.idProduit, p.name AS Produit, l.quantite AS Quantite, " +
                 "       l.prixUnitaire AS PrixUnitaire, (l.quantite * l.prixUnitaire) AS SousTotal " +
                 "FROM lignedecommande l " +
-                "INNER JOIN produit p ON p.id = l.idProduit " +
-                "WHERE l.idCommande = @id ORDER BY p.nom",
+                "INNER JOIN produits p ON p.id = l.idProduit " +
+                "WHERE l.idCommande = @id ORDER BY p.name",
                 "lignesCommande",
                 new MySqlParameter("@id", idCommande));
         }

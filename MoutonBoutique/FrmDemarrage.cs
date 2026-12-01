@@ -31,6 +31,7 @@ namespace MoutonBoutique
         private Button btnClients;
         private Button btnProduits;
         private Button btnCommandes;
+        private Button btnUtilisateurs;
         private Button btnActif;
 
         private Label lblKpiClients;
@@ -50,6 +51,9 @@ namespace MoutonBoutique
 
         private DataGridView dgvCommandes;
         private Label lblStatutCommandes;
+
+        private DataGridView dgvUtilisateurs;
+        private Label lblStatutUtilisateurs;
 
         private Timer timerRecherche;
         private Action rechercheEnAttente;
@@ -158,6 +162,13 @@ namespace MoutonBoutique
             menu.Controls.Add(btnClients);
             menu.Controls.Add(btnProduits);
             menu.Controls.Add(btnCommandes);
+
+            if (EstAdmin)
+            {
+                btnUtilisateurs = CreerBoutonMenu("🔐  Utilisateurs");
+                btnUtilisateurs.Click += (s, e) => ShowUtilisateurs();
+                menu.Controls.Add(btnUtilisateurs);
+            }
 
             Panel pnlUtilisateur = new Panel
             {
@@ -287,8 +298,13 @@ namespace MoutonBoutique
         {
             btnActif = bouton;
 
-            foreach (Button b in new Button[] { btnHome, btnClients, btnProduits, btnCommandes })
+            foreach (Button b in new Button[] { btnHome, btnClients, btnProduits, btnCommandes, btnUtilisateurs })
             {
+                if (b == null)
+                {
+                    continue;
+                }
+
                 bool actif = b == bouton;
                 b.BackColor = actif ? Color.FromArgb(52, 152, 219) : Color.FromArgb(22, 45, 75);
                 b.ForeColor = actif ? Color.White : Color.FromArgb(185, 195, 205);
@@ -1084,28 +1100,47 @@ namespace MoutonBoutique
                 return;
             }
 
+            string[] colonnesCachees =
+            {
+                "type", "material", "prix", "dimensions", "couleurs",
+                "image", "categorie_id", "fournisseur_id"
+            };
+
+            foreach (string col in colonnesCachees)
+            {
+                if (dgvProduits.Columns.Contains(col))
+                {
+                    dgvProduits.Columns[col].Visible = false;
+                }
+            }
+
             dgvProduits.Columns["id"].HeaderText = "N°";
             dgvProduits.Columns["id"].FillWeight = 25;
-            dgvProduits.Columns["nom"].HeaderText = "Désignation";
-            dgvProduits.Columns["nom"].FillWeight = 150;
+            dgvProduits.Columns["name"].HeaderText = "Désignation";
+            dgvProduits.Columns["name"].FillWeight = 135;
+            dgvProduits.Columns["type_label"].HeaderText = "Type";
+            dgvProduits.Columns["type_label"].FillWeight = 65;
+            dgvProduits.Columns["material_label"].HeaderText = "Matériau";
+            dgvProduits.Columns["material_label"].FillWeight = 65;
             dgvProduits.Columns["description"].HeaderText = "Description";
-            dgvProduits.Columns["description"].FillWeight = 160;
-            dgvProduits.Columns["prix"].HeaderText = "Prix TTC";
-            dgvProduits.Columns["prix"].FillWeight = 55;
-            dgvProduits.Columns["prix"].DefaultCellStyle.Format = "C2";
-            dgvProduits.Columns["prix"].DefaultCellStyle.Alignment =
+            dgvProduits.Columns["description"].FillWeight = 140;
+            dgvProduits.Columns["prix_unitaire"].HeaderText = "Prix TTC";
+            dgvProduits.Columns["prix_unitaire"].FillWeight = 60;
+            dgvProduits.Columns["prix_unitaire"].DefaultCellStyle.Format = "C2";
+            dgvProduits.Columns["prix_unitaire"].DefaultCellStyle.Alignment =
                 DataGridViewContentAlignment.MiddleRight;
             dgvProduits.Columns["stock"].HeaderText = "Stock";
             dgvProduits.Columns["stock"].FillWeight = 40;
             dgvProduits.Columns["stock"].DefaultCellStyle.Alignment =
                 DataGridViewContentAlignment.MiddleCenter;
-            dgvProduits.Columns["image"].Visible = false;
-            dgvProduits.Columns["idCategorie"].Visible = false;
-            dgvProduits.Columns["idFournisseur"].Visible = false;
+            dgvProduits.Columns["uw"].HeaderText = "Perf. Uw";
+            dgvProduits.Columns["uw"].FillWeight = 65;
+            dgvProduits.Columns["active"].HeaderText = "Actif";
+            dgvProduits.Columns["active"].FillWeight = 35;
             dgvProduits.Columns["libelleCategorie"].HeaderText = "Catégorie";
-            dgvProduits.Columns["libelleCategorie"].FillWeight = 80;
+            dgvProduits.Columns["libelleCategorie"].FillWeight = 75;
             dgvProduits.Columns["nomFournisseur"].HeaderText = "Fournisseur";
-            dgvProduits.Columns["nomFournisseur"].FillWeight = 90;
+            dgvProduits.Columns["nomFournisseur"].FillWeight = 85;
         }
 
         private void DgvProduits_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
@@ -1165,7 +1200,7 @@ namespace MoutonBoutique
             }
 
             int id = Convert.ToInt32(dgvProduits.CurrentRow.Cells["id"].Value);
-            string nom = Convert.ToString(dgvProduits.CurrentRow.Cells["nom"].Value);
+            string nom = Convert.ToString(dgvProduits.CurrentRow.Cells["name"].Value);
 
             if (MessageBox.Show("Supprimer définitivement le produit « " + nom + " » ?",
                     "Confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
@@ -1406,6 +1441,164 @@ namespace MoutonBoutique
             finally
             {
                 Cursor = Cursors.Default;
+            }
+        }
+
+        #endregion
+
+        #region utilisateurs
+
+        private void ShowUtilisateurs()
+        {
+            if (!EstAdmin)
+            {
+                MessageBox.Show("Accès réservé à l'administrateur.", "Droits insuffisants",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            SetActif(btnUtilisateurs);
+            SetEntete("Gestion des utilisateurs", "Comptes applicatifs sécurisés (PBKDF2-HMAC-SHA256)");
+            pnlContent.Controls.Clear();
+
+            Panel page = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(22)
+            };
+
+            dgvUtilisateurs = CreerGrille();
+
+            FlowLayoutPanel barre = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 50,
+                WrapContents = false,
+                Padding = new Padding(0, 0, 0, 10)
+            };
+
+            Button btnNouveau = CreerBoutonAction("➕  Nouvel utilisateur", Color.FromArgb(39, 174, 96));
+            btnNouveau.Width = 195;
+            btnNouveau.Margin = new Padding(0, 8, 8, 0);
+            btnNouveau.Click += (s, e) => CreerUtilisateur();
+
+            Button btnMotDePasse = CreerBoutonAction("🔑  Changer mot de passe", Color.FromArgb(52, 152, 219));
+            btnMotDePasse.Width = 215;
+            btnMotDePasse.Margin = new Padding(0, 8, 8, 0);
+            btnMotDePasse.Click += (s, e) => ChangerMotDePasseSelectionne();
+
+            Button btnSupprimer = CreerBoutonAction("🗑️  Supprimer", Color.FromArgb(192, 57, 43));
+            btnSupprimer.Margin = new Padding(0, 8, 8, 0);
+            btnSupprimer.Click += (s, e) => SupprimerUtilisateurSelectionne();
+
+            barre.Controls.Add(btnNouveau);
+            barre.Controls.Add(btnMotDePasse);
+            barre.Controls.Add(btnSupprimer);
+
+            lblStatutUtilisateurs = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 26,
+                Font = new Font("Segoe UI", 9F, FontStyle.Italic),
+                ForeColor = Color.Gray,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            page.Controls.Add(dgvUtilisateurs);
+            page.Controls.Add(lblStatutUtilisateurs);
+            page.Controls.Add(barre);
+
+            pnlContent.Controls.Add(page);
+
+            ChargerUtilisateurs();
+        }
+
+        private void ChargerUtilisateurs()
+        {
+            try
+            {
+                dgvUtilisateurs.DataSource = GestionUtilisateurs.GetUtilisateurs();
+
+                if (dgvUtilisateurs.Columns.Count > 0)
+                {
+                    dgvUtilisateurs.Columns["id"].HeaderText = "N°";
+                    dgvUtilisateurs.Columns["id"].FillWeight = 25;
+                    dgvUtilisateurs.Columns["identifiant"].HeaderText = "Identifiant";
+                    dgvUtilisateurs.Columns["identifiant"].FillWeight = 120;
+                    dgvUtilisateurs.Columns["nom"].HeaderText = "Nom complet";
+                    dgvUtilisateurs.Columns["nom"].FillWeight = 130;
+                    dgvUtilisateurs.Columns["role"].HeaderText = "Rôle";
+                    dgvUtilisateurs.Columns["role"].FillWeight = 60;
+                    dgvUtilisateurs.Columns["created_at"].HeaderText = "Créé le";
+                    dgvUtilisateurs.Columns["created_at"].FillWeight = 90;
+                    dgvUtilisateurs.Columns["created_at"].DefaultCellStyle.Format = "dd/MM/yyyy HH:mm";
+                }
+
+                if (lblStatutUtilisateurs != null)
+                {
+                    lblStatutUtilisateurs.Text = dgvUtilisateurs.Rows.Count + " compte(s) enregistré(s)";
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Impossible de charger les utilisateurs :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void CreerUtilisateur()
+        {
+            if (!EstAdmin) return;
+
+            using (FrmAjoutModifUser form = new FrmAjoutModifUser())
+            {
+                if (form.ShowDialog(this) == DialogResult.OK)
+                {
+                    ChargerUtilisateurs();
+                }
+            }
+        }
+
+        private void ChangerMotDePasseSelectionne()
+        {
+            if (!EstAdmin || dgvUtilisateurs.CurrentRow == null) return;
+
+            int id = Convert.ToInt32(dgvUtilisateurs.CurrentRow.Cells["id"].Value);
+            string identifiant = Convert.ToString(dgvUtilisateurs.CurrentRow.Cells["identifiant"].Value);
+
+            using (FrmAjoutModifUser form = new FrmAjoutModifUser(false, id, identifiant))
+            {
+                if (form.ShowDialog(this) == DialogResult.OK)
+                {
+                    MessageBox.Show("Mot de passe mis à jour avec succès.", "Sécurité",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+
+        private void SupprimerUtilisateurSelectionne()
+        {
+            if (!EstAdmin || dgvUtilisateurs.CurrentRow == null) return;
+
+            int id = Convert.ToInt32(dgvUtilisateurs.CurrentRow.Cells["id"].Value);
+            string identifiant = Convert.ToString(dgvUtilisateurs.CurrentRow.Cells["identifiant"].Value);
+
+            if (MessageBox.Show("Supprimer définitivement le compte « " + identifiant + " » ?",
+                    "Confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                GestionUtilisateurs.SupprimerUtilisateur(id, utilisateur == null ? 0 : utilisateur.Id);
+                ChargerUtilisateurs();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Suppression impossible :\n\n" + ex.Message,
+                                "Sécurité", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 

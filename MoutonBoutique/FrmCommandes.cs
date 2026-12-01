@@ -401,21 +401,34 @@ namespace MoutonBoutique
                 return;
             }
 
-            dgvProduits.Columns["id"].Visible = false;
-            dgvProduits.Columns["description"].Visible = false;
-            dgvProduits.Columns["image"].Visible = false;
-            dgvProduits.Columns["idCategorie"].Visible = false;
-            dgvProduits.Columns["idFournisseur"].Visible = false;
-            dgvProduits.Columns["libelleCategorie"].Visible = false;
-            dgvProduits.Columns["nomFournisseur"].Visible = false;
+            string[] colonnesCachees =
+            {
+                "id", "type", "material", "description", "prix", "uw", "dimensions",
+                "couleurs", "image", "active", "categorie_id", "fournisseur_id",
+                "libelleCategorie", "nomFournisseur"
+            };
 
-            dgvProduits.Columns["nom"].HeaderText = "Désignation";
-            dgvProduits.Columns["nom"].FillWeight = 200;
-            dgvProduits.Columns["prix"].HeaderText = "Prix TTC";
-            dgvProduits.Columns["prix"].DefaultCellStyle.Format = "C2";
-            dgvProduits.Columns["prix"].DefaultCellStyle.Alignment =
+            foreach (string col in colonnesCachees)
+            {
+                if (dgvProduits.Columns.Contains(col))
+                {
+                    dgvProduits.Columns[col].Visible = false;
+                }
+            }
+
+            dgvProduits.Columns["name"].HeaderText = "Désignation";
+            dgvProduits.Columns["name"].FillWeight = 180;
+            dgvProduits.Columns["type_label"].HeaderText = "Type";
+            dgvProduits.Columns["type_label"].FillWeight = 70;
+            dgvProduits.Columns["material_label"].HeaderText = "Matériau";
+            dgvProduits.Columns["material_label"].FillWeight = 70;
+            dgvProduits.Columns["prix_unitaire"].HeaderText = "Prix TTC";
+            dgvProduits.Columns["prix_unitaire"].FillWeight = 65;
+            dgvProduits.Columns["prix_unitaire"].DefaultCellStyle.Format = "C2";
+            dgvProduits.Columns["prix_unitaire"].DefaultCellStyle.Alignment =
                 DataGridViewContentAlignment.MiddleRight;
             dgvProduits.Columns["stock"].HeaderText = "Stock";
+            dgvProduits.Columns["stock"].FillWeight = 45;
             dgvProduits.Columns["stock"].DefaultCellStyle.Alignment =
                 DataGridViewContentAlignment.MiddleCenter;
         }
@@ -480,8 +493,8 @@ namespace MoutonBoutique
             {
                 DataGridViewRow ligne = dgvProduits.CurrentRow;
                 int idProduit = Convert.ToInt32(ligne.Cells["id"].Value);
-                string nom = Convert.ToString(ligne.Cells["nom"].Value);
-                decimal prix = Convert.ToDecimal(ligne.Cells["prix"].Value);
+                string nom = Convert.ToString(ligne.Cells["name"].Value);
+                decimal prix = Convert.ToDecimal(ligne.Cells["prix_unitaire"].Value);
                 int stock = Convert.ToInt32(ligne.Cells["stock"].Value);
                 int quantite = Convert.ToInt32(numQuantite.Value);
 

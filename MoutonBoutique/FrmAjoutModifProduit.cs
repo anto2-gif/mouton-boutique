@@ -9,22 +9,29 @@ using GestionBD.MySQL;
 namespace MoutonBoutique
 {
     /// <summary>
-    /// Formulaire d'ajout et de modification d'un produit.
-    /// Prix, stock, catégorie et fournisseur sont contrôlés avant
-    /// l'enregistrement ; l'image choisie est prévisualisée.
+    /// Formulaire d'ajout et de modification d'un produit dans la table `produits`.
+    /// Gère les champs communs (désignation, description, prix unitaire TTC, stock,
+    /// catégorie, fournisseur, image) ainsi que les attributs métier de menuiserie
+    /// (type, matériau, performance Uw, dimensions, couleurs, statut actif).
     /// </summary>
     public class FrmAjoutModifProduit : Form
     {
         private readonly Utilisateur utilisateur;
         private readonly int? idProduit;
 
-        private TextBox txtNom;
+        private TextBox txtName;
+        private ComboBox cbType;
+        private ComboBox cbMaterial;
         private TextBox txtDescription;
         private TextBox txtPrix;
         private TextBox txtStock;
+        private TextBox txtUw;
+        private TextBox txtDimensions;
+        private TextBox txtCouleurs;
         private TextBox txtImage;
         private ComboBox cbCategorie;
         private ComboBox cbFournisseur;
+        private CheckBox chkActive;
         private PictureBox apercuImage;
         private Label lblImageAbsente;
         private Button btnParcourir;
@@ -50,7 +57,7 @@ namespace MoutonBoutique
         private void InitializeComponent()
         {
             this.Text = idProduit.HasValue ? "Modifier un produit" : "Nouveau produit";
-            this.ClientSize = new Size(760, 590);
+            this.ClientSize = new Size(800, 740);
             this.StartPosition = FormStartPosition.CenterParent;
             this.BackColor = Color.FromArgb(248, 249, 250);
             this.Font = new Font("Segoe UI", 10F);
@@ -66,16 +73,42 @@ namespace MoutonBoutique
                 Text = idProduit.HasValue ? "✏️ Modifier le produit" : "📦 Nouveau produit",
                 Font = new Font("Segoe UI", 16F, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(30, 20),
+                Location = new Point(30, 18),
                 ForeColor = Color.FromArgb(22, 45, 75)
             };
             this.Controls.Add(lblTitle);
 
-            int y = 72;
-            txtNom = CreerChamp("Désignation *", y); y += 56;
-            txtDescription = CreerChamp("Description", y); y += 56;
-            txtPrix = CreerChamp("Prix TTC (€) *", y); y += 56;
-            txtStock = CreerChamp("Stock *", y); y += 56;
+            int y = 66;
+            txtName = CreerChamp("Désignation *", y); y += 48;
+
+            cbType = CreerCombo("Type *", y, new[]
+            {
+                new ElementListe("fenetre", "Fenêtre"),
+                new ElementListe("porte", "Porte"),
+                new ElementListe("baie", "Baie vitrée"),
+                new ElementListe("volet", "Volet"),
+                new ElementListe("accessoire", "Accessoire"),
+                new ElementListe("autre", "Autre")
+            });
+            y += 48;
+
+            cbMaterial = CreerCombo("Matériau *", y, new[]
+            {
+                new ElementListe("bois", "Bois"),
+                new ElementListe("pvc", "PVC"),
+                new ElementListe("alu", "Aluminium"),
+                new ElementListe("mixte", "Mixte Bois/Alu"),
+                new ElementListe("acier", "Acier"),
+                new ElementListe("autre", "Autre")
+            });
+            y += 48;
+
+            txtDescription = CreerChamp("Description", y); y += 48;
+            txtPrix = CreerChamp("Prix TTC (€) *", y); y += 48;
+            txtStock = CreerChamp("Stock *", y); y += 48;
+            txtUw = CreerChamp("Perf. Uw", y); y += 48;
+            txtDimensions = CreerChamp("Dimensions", y); y += 48;
+            txtCouleurs = CreerChamp("Couleurs", y); y += 48;
 
             Label lblCat = new Label
             {
@@ -87,13 +120,13 @@ namespace MoutonBoutique
             cbCategorie = new ComboBox
             {
                 Location = new Point(180, y - 2),
-                Width = 300,
-                Font = new Font("Segoe UI", 11F),
+                Width = 340,
+                Font = new Font("Segoe UI", 10.5F),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             this.Controls.Add(lblCat);
             this.Controls.Add(cbCategorie);
-            y += 56;
+            y += 48;
 
             Label lblFour = new Label
             {
@@ -105,13 +138,13 @@ namespace MoutonBoutique
             cbFournisseur = new ComboBox
             {
                 Location = new Point(180, y - 2),
-                Width = 300,
-                Font = new Font("Segoe UI", 11F),
+                Width = 340,
+                Font = new Font("Segoe UI", 10.5F),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             this.Controls.Add(lblFour);
             this.Controls.Add(cbFournisseur);
-            y += 56;
+            y += 48;
 
             Label lblImage = new Label
             {
@@ -123,14 +156,14 @@ namespace MoutonBoutique
             txtImage = new TextBox
             {
                 Location = new Point(180, y - 2),
-                Width = 240,
+                Width = 230,
                 Font = new Font("Segoe UI", 10F),
                 ReadOnly = true
             };
             btnParcourir = new Button
             {
                 Text = "Parcourir…",
-                Location = new Point(430, y - 4),
+                Location = new Point(420, y - 4),
                 Width = 100,
                 Height = 30,
                 BackColor = Color.FromArgb(52, 73, 94),
@@ -143,11 +176,22 @@ namespace MoutonBoutique
             this.Controls.Add(lblImage);
             this.Controls.Add(txtImage);
             this.Controls.Add(btnParcourir);
+            y += 42;
+
+            chkActive = new CheckBox
+            {
+                Text = "Produit actif (visible au catalogue)",
+                Location = new Point(180, y),
+                AutoSize = true,
+                Checked = true,
+                ForeColor = Color.FromArgb(44, 62, 80)
+            };
+            this.Controls.Add(chkActive);
 
             Panel pnlApercu = new Panel
             {
-                Location = new Point(560, 72),
-                Size = new Size(160, 160),
+                Location = new Point(560, 66),
+                Size = new Size(200, 200),
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle
             };
@@ -171,8 +215,11 @@ namespace MoutonBoutique
             pnlApercu.Controls.Add(lblImageAbsente);
             this.Controls.Add(pnlApercu);
 
-            txtNom.MaxLength = 100;
-            txtDescription.MaxLength = 255;
+            txtName.MaxLength = 150;
+            txtDescription.MaxLength = 1000;
+            txtUw.MaxLength = 50;
+            txtDimensions.MaxLength = 150;
+            txtCouleurs.MaxLength = 200;
             txtImage.MaxLength = 255;
 
             txtPrix.Validating += TxtPrix_Validating;
@@ -181,8 +228,8 @@ namespace MoutonBoutique
             btnEnregistrer = new Button
             {
                 Text = "💾 Enregistrer",
-                Location = new Point(430, y + 50),
-                Width = 210,
+                Location = new Point(420, y + 40),
+                Width = 220,
                 Height = 42,
                 BackColor = Color.FromArgb(39, 174, 96),
                 ForeColor = Color.White,
@@ -197,8 +244,8 @@ namespace MoutonBoutique
             btnAnnuler = new Button
             {
                 Text = "Annuler",
-                Location = new Point(180, y + 50),
-                Width = 210,
+                Location = new Point(180, y + 40),
+                Width = 220,
                 Height = 42,
                 BackColor = Color.FromArgb(149, 165, 166),
                 ForeColor = Color.White,
@@ -226,13 +273,59 @@ namespace MoutonBoutique
             TextBox txt = new TextBox
             {
                 Location = new Point(180, y - 2),
-                Width = 300,
-                Font = new Font("Segoe UI", 11F)
+                Width = 340,
+                Font = new Font("Segoe UI", 10.5F)
             };
 
             this.Controls.Add(lbl);
             this.Controls.Add(txt);
             return txt;
+        }
+
+        private ComboBox CreerCombo(string libelle, int y, ElementListe[] elements)
+        {
+            Label lbl = new Label
+            {
+                Text = libelle,
+                Location = new Point(30, y),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(44, 62, 80)
+            };
+
+            ComboBox cb = new ComboBox
+            {
+                Location = new Point(180, y - 2),
+                Width = 340,
+                Font = new Font("Segoe UI", 10.5F),
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            cb.Items.AddRange(elements);
+            if (cb.Items.Count > 0)
+            {
+                cb.SelectedIndex = 0;
+            }
+
+            this.Controls.Add(lbl);
+            this.Controls.Add(cb);
+            return cb;
+        }
+
+        private static void SelectionnerCode(ComboBox cb, string code)
+        {
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                return;
+            }
+
+            for (int i = 0; i < cb.Items.Count; i++)
+            {
+                ElementListe el = cb.Items[i] as ElementListe;
+                if (el != null && string.Equals(el.Code, code, StringComparison.OrdinalIgnoreCase))
+                {
+                    cb.SelectedIndex = i;
+                    return;
+                }
+            }
         }
 
         private void ChargerListes()
@@ -279,14 +372,20 @@ namespace MoutonBoutique
                 return;
             }
 
-            txtNom.Text = Convert.ToString(ligne["nom"]);
+            txtName.Text = Convert.ToString(ligne["name"]);
+            SelectionnerCode(cbType, Convert.ToString(ligne["type"]));
+            SelectionnerCode(cbMaterial, Convert.ToString(ligne["material"]));
             txtDescription.Text = Convert.ToString(ligne["description"]);
-            txtPrix.Text = Convert.ToDecimal(ligne["prix"]).ToString("0.00");
+            txtPrix.Text = Convert.ToDecimal(ligne["prix_unitaire"]).ToString("0.00");
             txtStock.Text = Convert.ToString(ligne["stock"]);
+            txtUw.Text = Convert.ToString(ligne["uw"]);
+            txtDimensions.Text = Convert.ToString(ligne["dimensions"]);
+            txtCouleurs.Text = Convert.ToString(ligne["couleurs"]);
             txtImage.Text = Convert.ToString(ligne["image"]);
+            chkActive.Checked = ligne["active"] == DBNull.Value || Convert.ToBoolean(ligne["active"]);
 
-            int idCategorie = ligne["idCategorie"] == DBNull.Value ? 0 : Convert.ToInt32(ligne["idCategorie"]);
-            int idFournisseur = ligne["idFournisseur"] == DBNull.Value ? 0 : Convert.ToInt32(ligne["idFournisseur"]);
+            int idCategorie = ligne["categorie_id"] == DBNull.Value ? 0 : Convert.ToInt32(ligne["categorie_id"]);
+            int idFournisseur = ligne["fournisseur_id"] == DBNull.Value ? 0 : Convert.ToInt32(ligne["fournisseur_id"]);
 
             cbCategorie.SelectedValue = idCategorie;
             cbFournisseur.SelectedValue = idFournisseur;
@@ -299,7 +398,7 @@ namespace MoutonBoutique
             using (OpenFileDialog dialogue = new OpenFileDialog())
             {
                 dialogue.Title = "Choisir l'image du produit";
-                dialogue.Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif|Tous les fichiers|*.*";
+                dialogue.Filter = "Images|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp|Tous les fichiers|*.*";
 
                 if (dialogue.ShowDialog() == DialogResult.OK)
                 {
@@ -333,11 +432,11 @@ namespace MoutonBoutique
 
         private void TxtPrix_Validating(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            string motif = @"^\d{1,6}([.,]\d{1,2})?$";
+            string motif = @"^\d{1,7}([.,]\d{1,2})?$";
 
             if (!Regex.IsMatch(txtPrix.Text.Trim(), motif))
             {
-                errorProvider.SetError(txtPrix, "Prix invalide (ex : 289,90).");
+                errorProvider.SetError(txtPrix, "Prix invalide (ex : 650,00).");
                 e.Cancel = true;
                 return;
             }
@@ -361,13 +460,13 @@ namespace MoutonBoutique
 
         private void BtnEnregistrer_Click(object sender, EventArgs e)
         {
-            errorProvider.SetError(txtNom, string.Empty);
+            errorProvider.SetError(txtName, string.Empty);
 
             bool saisieValide = this.ValidateChildren();
 
-            if (string.IsNullOrWhiteSpace(txtNom.Text))
+            if (string.IsNullOrWhiteSpace(txtName.Text))
             {
-                errorProvider.SetError(txtNom, "La désignation est obligatoire.");
+                errorProvider.SetError(txtName, "La désignation est obligatoire.");
                 saisieValide = false;
             }
 
@@ -380,24 +479,32 @@ namespace MoutonBoutique
 
             try
             {
-                string nom = txtNom.Text.Trim();
+                string name = txtName.Text.Trim();
+                string type = ((ElementListe)cbType.SelectedItem)?.Code ?? "autre";
+                string material = ((ElementListe)cbMaterial.SelectedItem)?.Code ?? "autre";
                 string description = txtDescription.Text.Trim();
                 decimal prix = Convert.ToDecimal(txtPrix.Text.Trim().Replace('.', ','));
                 int stock = Convert.ToInt32(txtStock.Text.Trim());
+                string uw = txtUw.Text.Trim();
+                string dimensions = txtDimensions.Text.Trim();
+                string couleurs = txtCouleurs.Text.Trim();
                 string image = txtImage.Text.Trim();
+                bool active = chkActive.Checked;
                 int idCategorie = Convert.ToInt32(cbCategorie.SelectedValue ?? 0);
                 int idFournisseur = Convert.ToInt32(cbFournisseur.SelectedValue ?? 0);
 
                 if (idProduit.HasValue)
                 {
-                    GestionProduits.modifier(idProduit.Value, nom, description, prix, stock,
-                                             image, idCategorie, idFournisseur);
+                    GestionProduits.modifier(idProduit.Value, name, type, material, description,
+                                             prix, stock, uw, dimensions, couleurs, image,
+                                             active, idCategorie, idFournisseur);
                     IdProduitEnregistre = idProduit.Value;
                 }
                 else
                 {
-                    GestionProduits.ajouter(nom, description, prix, stock, image,
-                                            idCategorie, idFournisseur);
+                    GestionProduits.ajouter(name, type, material, description,
+                                            prix, stock, uw, dimensions, couleurs, image,
+                                            active, idCategorie, idFournisseur);
                     IdProduitEnregistre = 1;
                 }
 
@@ -408,6 +515,23 @@ namespace MoutonBoutique
             {
                 MessageBox.Show("L'enregistrement a échoué :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private sealed class ElementListe
+        {
+            public string Code { get; }
+            private string Libelle { get; }
+
+            public ElementListe(string code, string libelle)
+            {
+                Code = code;
+                Libelle = libelle;
+            }
+
+            public override string ToString()
+            {
+                return Libelle;
             }
         }
     }

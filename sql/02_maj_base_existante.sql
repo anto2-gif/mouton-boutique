@@ -1,73 +1,157 @@
 -- =====================================================================
---  Mouton Boutique - Migration de la base EXISTANTE
+--  Mouton Boutique - Migration / harmonisation de la base EXISTANTE
 --  Fichier : 02_maj_base_existante.sql
 --
---  A executer UNE SEULE FOIS si la base mouton_boutique existe deja
---  (celle livree avec le projet). Sans effet sur une base creee avec
---  01_schema.sql.
+--  Idempotent : peut etre execute sur une base existante contenant
+--  l'ancienne table `produit` et/ou la table `produits` du site web.
 --
---  Corrige :
---    - encodage latin1 -> utf8mb4 (accents)
---    - code postal chaine (01000) et non entier
---    - email client elargi et unique
---    - ajout de produit.stock           (trigger de stock)
---    - ajout de commande.total/statut   (total recalcule par trigger)
---    - ajout de lignedecommande.prixUnitaire (prix historique)
---    - commande.date en DATETIME
+--  Actions :
+--    - passage complet en utf8mb4_unicode_ci
+--    - ajout des colonnes manquantes sur `produits` :
+--        prix_unitaire DECIMAL(10,2), stock INT, fournisseur_id INT, updated_at
+--    - index et cles etrangeres (categorie_id, fournisseur_id) sur `produits`
+--    - bascule de la cle etrangere lignedecommande_ibfk_2 vers `produits(id)`
+--    - suppression de l'ancienne table `produit`
 -- =====================================================================
 
 USE mouton_boutique;
 SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
 
 ALTER DATABASE mouton_boutique CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS produits (
+    id             INT(11)       NOT NULL AUTO_INCREMENT,
+    name           VARCHAR(150)  NOT NULL,
+    type           VARCHAR(50)   NOT NULL DEFAULT 'autre',
+    material       VARCHAR(50)   NOT NULL DEFAULT 'autre',
+    material_label VARCHAR(50)   DEFAULT NULL,
+    type_label     VARCHAR(50)   DEFAULT NULL,
+    description    TEXT          DEFAULT NULL,
+    prix           VARCHAR(100)  DEFAULT NULL,
+    prix_unitaire  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    stock          INT(11)       NOT NULL DEFAULT 0,
+    uw             VARCHAR(50)   DEFAULT NULL,
+    dimensions     VARCHAR(150)  DEFAULT NULL,
+    couleurs       VARCHAR(200)  DEFAULT NULL,
+    image          VARCHAR(255)  DEFAULT NULL,
+    active         TINYINT(1)    NOT NULL DEFAULT 1,
+    categorie_id   INT(11)       DEFAULT NULL,
+    fournisseur_id INT(11)       DEFAULT NULL,
+    created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE categorie       CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE fournisseur     CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE client          CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-ALTER TABLE produit         CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+ALTER TABLE produits        CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE users           CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE commande        CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ALTER TABLE lignedecommande CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- client : la colonne prenom manquait dans le schema d'origine alors que
--- l'application l'utilise : on l'ajoute avant tout le reste.
-ALTER TABLE client
-    ADD COLUMN prenom VARCHAR(50) NOT NULL DEFAULT '' AFTER nom;
+DROP PROCEDURE IF EXISTS sp_tmp_migrer_produits;
 
--- client : code postal en chaine, email plus large et unique
-ALTER TABLE client
-    MODIFY nom        VARCHAR(50)  NOT NULL,
-    MODIFY prenom     VARCHAR(50)  NOT NULL,
-    MODIFY rue        VARCHAR(255) DEFAULT NULL,
-    MODIFY codePostal VARCHAR(5)   DEFAULT NULL,
-    MODIFY ville      VARCHAR(255) DEFAULT NULL,
-    MODIFY tel        VARCHAR(20)  DEFAULT NULL,
-    MODIFY email      VARCHAR(120) DEFAULT NULL;
+DELIMITER $$
+CREATE PROCEDURE sp_tmp_migrer_produits()
+BEGIN
+    -- Ajout de client.prenom si absent
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'client' AND COLUMN_NAME = 'prenom'
+    ) THEN
+        ALTER TABLE client ADD COLUMN prenom VARCHAR(50) NOT NULL DEFAULT '' AFTER nom;
+    END IF;
 
-ALTER TABLE client ADD UNIQUE KEY uq_client_email (email);
-ALTER TABLE client ADD KEY idx_client_nom (nom, prenom);
+    -- Ajout de produits.prix_unitaire si absent
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND COLUMN_NAME = 'prix_unitaire'
+    ) THEN
+        ALTER TABLE produits ADD COLUMN prix_unitaire DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER prix;
+    END IF;
 
--- fournisseur : coherence avec client
-ALTER TABLE fournisseur
-    MODIFY codePostal VARCHAR(5)   DEFAULT NULL,
-    MODIFY tel        VARCHAR(20)  DEFAULT NULL,
-    MODIFY email      VARCHAR(120) DEFAULT NULL;
+    -- Ajout de produits.stock si absent
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND COLUMN_NAME = 'stock'
+    ) THEN
+        ALTER TABLE produits ADD COLUMN stock INT(11) NOT NULL DEFAULT 0 AFTER prix_unitaire;
+    END IF;
 
--- produit : stock + prix/description elargis
-ALTER TABLE produit
-    MODIFY nom         VARCHAR(100) NOT NULL,
-    MODIFY description VARCHAR(255) DEFAULT NULL,
-    MODIFY prix        DECIMAL(8,2) NOT NULL DEFAULT 0.00,
-    MODIFY image       VARCHAR(255) DEFAULT NULL,
-    ADD COLUMN stock   INT(11)      NOT NULL DEFAULT 0 AFTER prix;
+    -- Ajout de produits.fournisseur_id si absent
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND COLUMN_NAME = 'fournisseur_id'
+    ) THEN
+        ALTER TABLE produits ADD COLUMN fournisseur_id INT(11) DEFAULT NULL AFTER categorie_id;
+    END IF;
 
--- commande : date reelle + total + statut
-ALTER TABLE commande
-    MODIFY `date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    ADD COLUMN total  DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER idClient,
-    ADD COLUMN statut VARCHAR(20)   NOT NULL DEFAULT 'validee' AFTER total;
+    -- Ajout de produits.updated_at si absent
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND COLUMN_NAME = 'updated_at'
+    ) THEN
+        ALTER TABLE produits ADD COLUMN updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER created_at;
+    END IF;
 
--- lignedecommande : prix historique
-ALTER TABLE lignedecommande
-    MODIFY quantite INT(11) NOT NULL DEFAULT 1,
-    ADD COLUMN prixUnitaire DECIMAL(8,2) NOT NULL DEFAULT 0.00 AFTER quantite;
+    -- Normalisation des colonnes de produits et lignedecommande
+    ALTER TABLE produits
+        MODIFY name           VARCHAR(150) NOT NULL,
+        MODIFY type           VARCHAR(50)  NOT NULL DEFAULT 'autre',
+        MODIFY material       VARCHAR(50)  NOT NULL DEFAULT 'autre',
+        MODIFY image          VARCHAR(255) DEFAULT NULL,
+        MODIFY active         TINYINT(1)   NOT NULL DEFAULT 1;
+
+    ALTER TABLE lignedecommande
+        MODIFY prixUnitaire   DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+
+    -- Ajout des cles etrangeres sur produits si absentes
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND CONSTRAINT_NAME = 'produits_ibfk_1'
+    ) THEN
+        ALTER TABLE produits ADD CONSTRAINT produits_ibfk_1 FOREIGN KEY (categorie_id) REFERENCES categorie (id) ON DELETE SET NULL;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+        WHERE TABLE_SCHEMA = 'mouton_boutique' AND TABLE_NAME = 'produits' AND CONSTRAINT_NAME = 'produits_ibfk_2'
+    ) THEN
+        ALTER TABLE produits ADD CONSTRAINT produits_ibfk_2 FOREIGN KEY (fournisseur_id) REFERENCES fournisseur (id) ON DELETE SET NULL;
+    END IF;
+
+    -- Nettoyage de l'ancienne contrainte sur lignedecommande si elle pointe encore vers `produit`
+    IF EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = 'mouton_boutique'
+          AND TABLE_NAME = 'lignedecommande'
+          AND CONSTRAINT_NAME = 'lignedecommande_ibfk_2'
+          AND REFERENCED_TABLE_NAME = 'produit'
+    ) THEN
+        ALTER TABLE lignedecommande DROP FOREIGN KEY lignedecommande_ibfk_2;
+    END IF;
+
+    -- Si aucune contrainte lignedecommande_ibfk_2 n'existe vers `produits`, on la cree apres nettoyage des lignes orphelines
+    IF NOT EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = 'mouton_boutique'
+          AND TABLE_NAME = 'lignedecommande'
+          AND CONSTRAINT_NAME = 'lignedecommande_ibfk_2'
+          AND REFERENCED_TABLE_NAME = 'produits'
+    ) THEN
+        DELETE FROM lignedecommande WHERE idProduit NOT IN (SELECT id FROM produits);
+        ALTER TABLE lignedecommande
+            ADD CONSTRAINT lignedecommande_ibfk_2 FOREIGN KEY (idProduit) REFERENCES produits (id) ON DELETE RESTRICT;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL sp_tmp_migrer_produits();
+DROP PROCEDURE IF EXISTS sp_tmp_migrer_produits;
+
+-- Suppression definitive de l'ancienne table obsolete `produit`
+DROP TABLE IF EXISTS produit;
+
+SET FOREIGN_KEY_CHECKS = 1;

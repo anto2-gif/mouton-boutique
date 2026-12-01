@@ -5,7 +5,7 @@ using MySqlConnector;
 namespace GestionBD.MySQL
 {
     /// <summary>
-    /// Accès aux données de la table produit.
+    /// Accès aux données de la table `produits`.
     /// La recherche passe par la procédure stockée de consultation
     /// sp_rechercher_produits (mot clé + catégorie).
     /// </summary>
@@ -37,7 +37,7 @@ namespace GestionBD.MySQL
         public static DataTable getNomsProduits()
         {
             return GestionBoutique.getTuplesRequeteSelect(
-                "SELECT id, nom FROM produit ORDER BY nom", "nomsProduits");
+                "SELECT id, name FROM produits ORDER BY name", "nomsProduits");
         }
 
         /// <summary>
@@ -64,8 +64,10 @@ namespace GestionBD.MySQL
         public static DataRow getTupleById(int idProduit)
         {
             DataTable table = GestionBoutique.getTuplesRequeteSelect(
-                "SELECT id, nom, description, prix, stock, image, idCategorie, idFournisseur " +
-                "FROM produit WHERE id = @id",
+                "SELECT id, name, type, type_label, material, material_label, description, " +
+                "       prix, prix_unitaire, stock, uw, dimensions, couleurs, image, active, " +
+                "       categorie_id, fournisseur_id " +
+                "FROM produits WHERE id = @id",
                 "produitById",
                 new MySqlParameter("@id", idProduit));
 
@@ -77,7 +79,7 @@ namespace GestionBD.MySQL
         /// </summary>
         public static int getNbTuples()
         {
-            return GestionBoutique.getEntierScalaire("SELECT COUNT(*) FROM produit");
+            return GestionBoutique.getEntierScalaire("SELECT COUNT(*) FROM produits");
         }
 
         /// <summary>
@@ -86,46 +88,92 @@ namespace GestionBD.MySQL
         public static int getStock(int idProduit)
         {
             return GestionBoutique.getEntierScalaire(
-                "SELECT stock FROM produit WHERE id = @id",
+                "SELECT stock FROM produits WHERE id = @id",
                 new MySqlParameter("@id", idProduit));
         }
 
         /// <summary>
-        /// Ajoute un produit au catalogue.
+        /// Ajoute un produit complet au catalogue `produits`.
         /// </summary>
-        public static void ajouter(string nom, string description, decimal prix, int stock,
-                                   string image, int idCategorie, int idFournisseur)
+        public static void ajouter(string name, string type, string material, string description,
+                                   decimal prixUnitaire, int stock, string uw, string dimensions,
+                                   string couleurs, string image, bool active,
+                                   int categorieId, int fournisseurId)
         {
+            string typeCode = string.IsNullOrWhiteSpace(type) ? "autre" : type.Trim().ToLowerInvariant();
+            string matCode = string.IsNullOrWhiteSpace(material) ? "autre" : material.Trim().ToLowerInvariant();
+
             GestionBoutique.executerRequeteAction(
-                "INSERT INTO produit (nom, description, prix, stock, image, idCategorie, idFournisseur) " +
-                "VALUES (@nom, @description, @prix, @stock, @image, @idCategorie, @idFournisseur)",
-                new MySqlParameter("@nom", nom),
-                new MySqlParameter("@description", (object)description ?? DBNull.Value),
-                new MySqlParameter("@prix", prix),
+                "INSERT INTO produits (name, type, material, description, prix, prix_unitaire, stock, " +
+                "                      uw, dimensions, couleurs, image, active, categorie_id, fournisseur_id) " +
+                "VALUES (@name, @type, @material, @description, NULL, @prixUnitaire, @stock, " +
+                "        @uw, @dimensions, @couleurs, @image, @active, @categorieId, @fournisseurId)",
+                new MySqlParameter("@name", name),
+                new MySqlParameter("@type", typeCode),
+                new MySqlParameter("@material", matCode),
+                new MySqlParameter("@description", string.IsNullOrWhiteSpace(description) ? (object)DBNull.Value : description.Trim()),
+                new MySqlParameter("@prixUnitaire", prixUnitaire),
                 new MySqlParameter("@stock", stock),
-                new MySqlParameter("@image", (object)image ?? DBNull.Value),
-                new MySqlParameter("@idCategorie", idCategorie == 0 ? (object)DBNull.Value : idCategorie),
-                new MySqlParameter("@idFournisseur", idFournisseur == 0 ? (object)DBNull.Value : idFournisseur));
+                new MySqlParameter("@uw", string.IsNullOrWhiteSpace(uw) ? (object)DBNull.Value : uw.Trim()),
+                new MySqlParameter("@dimensions", string.IsNullOrWhiteSpace(dimensions) ? (object)DBNull.Value : dimensions.Trim()),
+                new MySqlParameter("@couleurs", string.IsNullOrWhiteSpace(couleurs) ? (object)DBNull.Value : couleurs.Trim()),
+                new MySqlParameter("@image", string.IsNullOrWhiteSpace(image) ? (object)DBNull.Value : image.Trim()),
+                new MySqlParameter("@active", active ? 1 : 0),
+                new MySqlParameter("@categorieId", categorieId == 0 ? (object)DBNull.Value : categorieId),
+                new MySqlParameter("@fournisseurId", fournisseurId == 0 ? (object)DBNull.Value : fournisseurId));
         }
 
         /// <summary>
-        /// Modifie un produit existant.
+        /// Surcharge simplifiée (compatibilité).
         /// </summary>
-        public static void modifier(int id, string nom, string description, decimal prix, int stock,
-                                    string image, int idCategorie, int idFournisseur)
+        public static void ajouter(string name, string description, decimal prixUnitaire, int stock,
+                                   string image, int categorieId, int fournisseurId)
         {
+            ajouter(name, "autre", "autre", description, prixUnitaire, stock,
+                    null, null, null, image, true, categorieId, fournisseurId);
+        }
+
+        /// <summary>
+        /// Modifie un produit existant dans `produits`.
+        /// </summary>
+        public static void modifier(int id, string name, string type, string material, string description,
+                                    decimal prixUnitaire, int stock, string uw, string dimensions,
+                                    string couleurs, string image, bool active,
+                                    int categorieId, int fournisseurId)
+        {
+            string typeCode = string.IsNullOrWhiteSpace(type) ? "autre" : type.Trim().ToLowerInvariant();
+            string matCode = string.IsNullOrWhiteSpace(material) ? "autre" : material.Trim().ToLowerInvariant();
+
             GestionBoutique.executerRequeteAction(
-                "UPDATE produit SET nom = @nom, description = @description, prix = @prix, " +
-                "stock = @stock, image = @image, idCategorie = @idCategorie, idFournisseur = @idFournisseur " +
+                "UPDATE produits SET name = @name, type = @type, material = @material, " +
+                "description = @description, prix_unitaire = @prixUnitaire, stock = @stock, " +
+                "uw = @uw, dimensions = @dimensions, couleurs = @couleurs, image = @image, " +
+                "active = @active, categorie_id = @categorieId, fournisseur_id = @fournisseurId " +
                 "WHERE id = @id",
-                new MySqlParameter("@nom", nom),
-                new MySqlParameter("@description", (object)description ?? DBNull.Value),
-                new MySqlParameter("@prix", prix),
+                new MySqlParameter("@name", name),
+                new MySqlParameter("@type", typeCode),
+                new MySqlParameter("@material", matCode),
+                new MySqlParameter("@description", string.IsNullOrWhiteSpace(description) ? (object)DBNull.Value : description.Trim()),
+                new MySqlParameter("@prixUnitaire", prixUnitaire),
                 new MySqlParameter("@stock", stock),
-                new MySqlParameter("@image", (object)image ?? DBNull.Value),
-                new MySqlParameter("@idCategorie", idCategorie == 0 ? (object)DBNull.Value : idCategorie),
-                new MySqlParameter("@idFournisseur", idFournisseur == 0 ? (object)DBNull.Value : idFournisseur),
+                new MySqlParameter("@uw", string.IsNullOrWhiteSpace(uw) ? (object)DBNull.Value : uw.Trim()),
+                new MySqlParameter("@dimensions", string.IsNullOrWhiteSpace(dimensions) ? (object)DBNull.Value : dimensions.Trim()),
+                new MySqlParameter("@couleurs", string.IsNullOrWhiteSpace(couleurs) ? (object)DBNull.Value : couleurs.Trim()),
+                new MySqlParameter("@image", string.IsNullOrWhiteSpace(image) ? (object)DBNull.Value : image.Trim()),
+                new MySqlParameter("@active", active ? 1 : 0),
+                new MySqlParameter("@categorieId", categorieId == 0 ? (object)DBNull.Value : categorieId),
+                new MySqlParameter("@fournisseurId", fournisseurId == 0 ? (object)DBNull.Value : fournisseurId),
                 new MySqlParameter("@id", id));
+        }
+
+        /// <summary>
+        /// Surcharge simplifiée (compatibilité).
+        /// </summary>
+        public static void modifier(int id, string name, string description, decimal prixUnitaire, int stock,
+                                    string image, int categorieId, int fournisseurId)
+        {
+            modifier(id, name, "autre", "autre", description, prixUnitaire, stock,
+                     null, null, null, image, true, categorieId, fournisseurId);
         }
 
         /// <summary>
@@ -135,7 +183,7 @@ namespace GestionBD.MySQL
         public static void supprimer(int id)
         {
             GestionBoutique.executerRequeteAction(
-                "DELETE FROM produit WHERE id = @id",
+                "DELETE FROM produits WHERE id = @id",
                 new MySqlParameter("@id", id));
         }
     }

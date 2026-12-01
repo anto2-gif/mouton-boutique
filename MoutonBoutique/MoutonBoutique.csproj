@@ -96,6 +96,9 @@
     <Compile Include="FrmAjoutModifProduit.cs">
       <SubType>Form</SubType>
     </Compile>
+    <Compile Include="FrmAjoutModifUser.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Panier.cs" />
     <Compile Include="FacturePdf.cs" />
     <Compile Include="AutoTest.cs" />
