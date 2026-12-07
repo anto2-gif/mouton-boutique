@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using GestionBD.MySQL;
+using MySqlConnector;
 
 namespace MoutonBoutique
 {
@@ -41,10 +42,16 @@ namespace MoutonBoutique
                 TesterConnexionEtStatistiques();
                 TesterAuthentification();
                 TesterRecherche();
+                TesterRechercheAvancee();
+                TesterCategories();
+                TesterReapprovisionnement();
                 TesterCrudClients();
+                TesterClientsSansEmail();
+                TesterComptesClients();
                 TesterCrudProduits();
                 TesterFormulePanier();
                 TesterCreationCommande();
+                TesterAnnulationCommande();
                 TesterDroitsVendeur();
             }
             catch (Exception ex)
@@ -165,6 +172,108 @@ namespace MoutonBoutique
                    parVille + " a Angers");
         }
 
+        private static void TesterRechercheAvancee()
+        {
+            Ecrire("-- Recherche avancee : prix, materiau, dates, reference --");
+
+            int tous = GestionProduits.getTuplesByRecherche(string.Empty, 0).Rows.Count;
+            int chers = GestionProduits.getTuplesByRecherche(
+                string.Empty, 0, 500m, null, null).Rows.Count;
+            int bois = GestionProduits.getTuplesByRecherche(
+                string.Empty, 0, null, null, "bois").Rows.Count;
+
+            Verifier("filtre de prix (>= 500 EUR) inferieur au total", chers < tous);
+            Verifier("filtre par materiau (bois) inferieur au total", bois < tous);
+
+            DataTable futures = GestionCommandes.getCommandesByRecherche(
+                string.Empty, string.Empty, DateTime.Today.AddDays(1), null, 100);
+            Verifier("filtre par date (commandes futures) : aucune ligne",
+                     futures.Rows.Count == 0);
+
+            DataTable passees = GestionCommandes.getCommandesByRecherche(
+                string.Empty, string.Empty, DateTime.Today.AddYears(-1), null, 100);
+            Verifier("filtre par date (12 derniers mois) : commandes visibles",
+                     passees.Rows.Count > 0);
+
+            string reference = GestionCommandes.getReference(1);
+            Verifier("reference lisible de la commande 1 (CMD-AAAA-0001)",
+                     reference.StartsWith("CMD-") && reference.EndsWith("-0001"));
+
+            DataTable parReference = GestionCommandes.getCommandesByRecherche(
+                reference, string.Empty, 100);
+            Verifier("recherche par reference lisible", parReference.Rows.Count == 1);
+
+            Ecrire("   " + tous + " produits, " + chers + " a plus de 500 EUR, " +
+                   bois + " en bois, reference " + reference);
+        }
+
+        private static void TesterCategories()
+        {
+            Ecrire("-- CRUD categorie --");
+
+            int avant = GestionCategories.getTuplesAvecCompteur().Rows.Count;
+            string libelle = "Catégorie de test " + Guid.NewGuid().ToString("N").Substring(0, 6);
+            int id = 0;
+
+            try
+            {
+                id = GestionCategories.ajouter(libelle);
+                Verifier("creation d'une categorie", id > 0);
+                Verifier("categorie creee visible dans la liste",
+                         GestionCategories.getTuplesAvecCompteur().Rows.Count == avant + 1);
+
+                GestionCategories.modifier(id, libelle + " (renommee)");
+                DataRow fiche = GestionCategories.getTupleById(id);
+                Verifier("renommage de la categorie", fiche != null &&
+                         Convert.ToString(fiche["libelle"]).EndsWith("(renommee)"));
+
+                Verifier("unicite du libelle refusee",
+                         !GestionCategories.LibelleDisponible(libelle + " (renommee)", 0));
+                Verifier("libelle vide refuse", !GestionCategories.LibelleDisponible("", 0));
+            }
+            finally
+            {
+                if (id > 0)
+                {
+                    GestionCategories.supprimer(id);
+                }
+                else
+                {
+                    GestionBoutique.executerRequeteAction(
+                        "DELETE FROM categorie WHERE libelle LIKE 'Catégorie de test%'");
+                }
+            }
+
+            Verifier("categorie de test supprimee",
+                     GestionCategories.getTuplesAvecCompteur().Rows.Count == avant);
+        }
+
+        private static void TesterReapprovisionnement()
+        {
+            Ecrire("-- Procedure sp_produits_a_reapprovisionner --");
+
+            DataTable produits = GestionProduits.getProduitsAReapprovisionner();
+            bool tousSousLeSeuil = true;
+
+            foreach (DataRow ligne in produits.Rows)
+            {
+                int stock = Convert.ToInt32(ligne["stock"]);
+                int seuil = Convert.ToInt32(ligne["seuil"]);
+
+                if (stock > seuil || seuil < 0)
+                {
+                    tousSousLeSeuil = false;
+                    break;
+                }
+            }
+
+            Verifier("toutes les lignes sont sous le seuil", tousSousLeSeuil);
+            Verifier("compteur du menu coherent avec la liste",
+                     GestionProduits.getNbProduitsAReapprovisionner() == produits.Rows.Count);
+
+            Ecrire("   " + produits.Rows.Count + " produit(s) a reapprovisionner");
+        }
+
         private static void TesterCrudClients()
         {
             Ecrire("-- CRUD client (procedure d'action + parametres) --");
@@ -220,6 +329,127 @@ namespace MoutonBoutique
             Verifier("suppression du client de test", GestionClients.getTupleById(id) == null);
         }
 
+        /// <summary>
+        /// Un client créé depuis l'application reçoit un compte pour le site :
+        /// identifiant unique et mot de passe stocké sous forme d'empreinte
+        /// PBKDF2 (jamais en clair).
+        /// </summary>
+        private static void TesterComptesClients()
+        {
+            Ecrire("-- Compte du site cree avec la fiche client --");
+
+            const string email = "audit.compte@example.fr";
+            GestionBoutique.executerRequeteAction(
+                "DELETE FROM client WHERE email = @email",
+                new MySqlParameter("@email", email));
+
+            int id = 0;
+
+            try
+            {
+                CompteClient compte = GestionClients.ajouterAvecCompte(
+                    "Compte", "Audit", "3 rue du Test", "01000", "Testville",
+                    "0633333333", email);
+                id = compte.IdClient;
+
+                Verifier("fiche client creee avec un identifiant",
+                         id > 0 && !string.IsNullOrEmpty(compte.Identifiant));
+                Verifier("identifiant unique dans la table client",
+                         GestionClients.identifiantExiste(compte.Identifiant));
+
+                DataTable table = GestionBoutique.getTuplesRequeteSelect(
+                    "SELECT identifiant, password FROM client WHERE id = @id",
+                    "compteClient",
+                    new MySqlParameter("@id", id));
+
+                Verifier("une seule fiche pour le compte", table.Rows.Count == 1);
+
+                if (table.Rows.Count == 1)
+                {
+                    string identifiant = Convert.ToString(table.Rows[0]["identifiant"]);
+                    string empreinte = Convert.ToString(table.Rows[0]["password"]);
+
+                    Verifier("identifiant enregistre", identifiant == compte.Identifiant);
+                    Verifier("mot de passe stocke hache (PBKDF2)",
+                             empreinte.StartsWith("PBKDF2$", StringComparison.Ordinal));
+                    Verifier("mot de passe verifiable",
+                             GestionUtilisateurs.MotDePasseValide(compte.MotDePasse, empreinte));
+                    Verifier("empreinte d'un autre format signalee",
+                             GestionUtilisateurs.VerifierMotDePasse(
+                                 compte.MotDePasse,
+                                 "$2y$10$0123456789012345678901234567890123456789012345678901")
+                             == EtatEmpreinte.FormatInattendu);
+                    Verifier("empreinte vide signalee",
+                             GestionUtilisateurs.VerifierMotDePasse(compte.MotDePasse, string.Empty)
+                             == EtatEmpreinte.FormatInattendu);
+                    Verifier("mot de passe different d'un tirage a l'autre",
+                             GestionClients.genererMotDePasse() != GestionClients.genererMotDePasse());
+
+                    Ecrire("   compte " + identifiant + " (mot de passe non affiche)");
+                }
+            }
+            finally
+            {
+                if (id > 0)
+                {
+                    try
+                    {
+                        GestionClients.supprimer(id);
+                    }
+                    catch
+                    {
+                        // La fiche est de toute facon supprimee par l'e-mail ci-dessous.
+                    }
+                }
+
+                GestionBoutique.executerRequeteAction(
+                    "DELETE FROM client WHERE email = @email",
+                    new MySqlParameter("@email", email));
+            }
+        }
+
+        private static void TesterClientsSansEmail()
+        {
+            Ecrire("-- Clients sans e-mail (colonne unique : NULL attendu) --");
+
+            int premier = 0;
+            int second = 0;
+
+            try
+            {
+                premier = GestionClients.ajouter("SansMail", "Premier", string.Empty, string.Empty,
+                                                 string.Empty, string.Empty, string.Empty);
+                second = GestionClients.ajouter("SansMail", "Second", string.Empty, string.Empty,
+                                                string.Empty, string.Empty, "   ");
+
+                Verifier("deux clients sans e-mail acceptes", premier > 0 && second > 0);
+
+                DataRow fiche = GestionClients.getTupleById(second);
+                Verifier("e-mail vide enregistre en NULL", fiche != null && fiche["email"] == DBNull.Value);
+
+                GestionClients.modifier(second, "SansMail", "Second", string.Empty, string.Empty,
+                                        string.Empty, string.Empty, string.Empty);
+                fiche = GestionClients.getTupleById(second);
+                Verifier("effacer l'e-mail le remet a NULL", fiche != null && fiche["email"] == DBNull.Value);
+            }
+            finally
+            {
+                if (premier > 0)
+                {
+                    GestionClients.supprimer(premier);
+                }
+
+                if (second > 0)
+                {
+                    GestionClients.supprimer(second);
+                }
+            }
+
+            Verifier("clients de test sans e-mail supprimes",
+                     GestionClients.getTupleById(premier) == null &&
+                     GestionClients.getTupleById(second) == null);
+        }
+
         private static void TesterCrudProduits()
         {
             Ecrire("-- CRUD produits (table unifiee `produits`) --");
@@ -254,6 +484,9 @@ namespace MoutonBoutique
                              Convert.ToDecimal(fiche["prix_unitaire"]) == 159.90m &&
                              Convert.ToInt32(fiche["stock"]) == 7 &&
                              Convert.ToString(fiche["material_label"]) == "Aluminium");
+
+                    Verifier("seuil de reapprovisionnement par defaut (5)",
+                             fiche != null && Convert.ToInt32(fiche["seuil"]) == 5);
 
                     GestionProduits.supprimer(id);
                     Verifier("suppression du produit", GestionProduits.getNbTuples() == nombreAvant);
@@ -335,6 +568,11 @@ namespace MoutonBoutique
                 Ecrire("   commande n° " + idCommande + ", total = " + total.ToString("N2") +
                        " EUR, stock " + stockAvant + " -> " + stockApres);
 
+                GestionCommandes.modifierStatut(idCommande, "en preparation");
+                DataTable rechercheCmd = GestionCommandes.getCommandesByRecherche(
+                    idCommande.ToString(), "en preparation", 10);
+                Verifier("recherche commande et modification statut", rechercheCmd.Rows.Count == 1);
+
                 GestionCommandes.supprimerLigne(idCommande, idProduit);
                 Verifier("trigger AFTER DELETE : stock restitue",
                          GestionProduits.getStock(idProduit) == stockAvant);
@@ -349,6 +587,90 @@ namespace MoutonBoutique
 
             Verifier("commande de test nettoyee",
                      GestionCommandes.getNbCommandes() == nombreAvant);
+            Verifier("stock final identique au stock initial",
+                     GestionProduits.getStock(idProduit) == stockAvant);
+        }
+
+        private static void TesterAnnulationCommande()
+        {
+            Ecrire("-- Annulation d'une commande : restitution du stock --");
+
+            DataTable disponibles = GestionBoutique.getTuplesRequeteSelect(
+                "SELECT id, name, prix_unitaire, stock FROM produits " +
+                "WHERE active = 1 AND stock > 0 ORDER BY id LIMIT 1", "produitAnnulation");
+
+            if (disponibles.Rows.Count == 0)
+            {
+                Verifier("produit disponible pour tester l'annulation", false);
+                return;
+            }
+
+            DataRow produit = disponibles.Rows[0];
+            int idProduit = Convert.ToInt32(produit["id"]);
+            string nom = Convert.ToString(produit["name"]);
+            decimal prix = Convert.ToDecimal(produit["prix_unitaire"]);
+            int stockAvant = GestionProduits.getStock(idProduit);
+            int idCommande = 0;
+
+            int nbClients;
+            int nbProduits;
+            int nbCommandes;
+            decimal caAvant;
+            GestionCommandes.getStatistiques(out nbClients, out nbProduits, out nbCommandes, out caAvant);
+
+            try
+            {
+                idCommande = GestionCommandes.creerCommande(1, new List<LigneCommande>
+                {
+                    new LigneCommande
+                    {
+                        IdProduit = idProduit,
+                        Nom = nom,
+                        PrixUnitaire = prix,
+                        Quantite = 1
+                    }
+                });
+
+                Verifier("commande creee : stock decremente",
+                         GestionProduits.getStock(idProduit) == stockAvant - 1);
+
+                decimal caApresCreation;
+                GestionCommandes.getStatistiques(out nbClients, out nbProduits, out nbCommandes,
+                                                 out caApresCreation);
+                Verifier("CA : la commande validee est comptee",
+                         caApresCreation == caAvant + prix);
+
+                GestionCommandes.modifierStatut(idCommande, "annulee");
+                Verifier("annulation : stock restitue",
+                         GestionProduits.getStock(idProduit) == stockAvant);
+
+                decimal caApresAnnulation;
+                GestionCommandes.getStatistiques(out nbClients, out nbProduits, out nbCommandes,
+                                                 out caApresAnnulation);
+                Verifier("CA : la commande annulee est exclue", caApresAnnulation == caAvant);
+
+                GestionCommandes.modifierStatut(idCommande, "validee");
+                Verifier("reouverture : stock de nouveau decremente",
+                         GestionProduits.getStock(idProduit) == stockAvant - 1);
+
+                GestionCommandes.modifierStatut(idCommande, "annulee");
+                Verifier("seconde annulation : stock restitue",
+                         GestionProduits.getStock(idProduit) == stockAvant);
+
+                GestionCommandes.supprimerCommande(idCommande);
+                idCommande = 0;
+
+                Verifier("suppression d'une commande annulee : pas de double restitution",
+                         GestionProduits.getStock(idProduit) == stockAvant);
+            }
+            finally
+            {
+                if (idCommande > 0)
+                {
+                    GestionCommandes.supprimerCommande(idCommande);
+                }
+            }
+
             Verifier("stock final identique au stock initial",
                      GestionProduits.getStock(idProduit) == stockAvant);
         }
@@ -389,9 +711,31 @@ namespace MoutonBoutique
             int nombreAvant = GestionCommandes.getNbCommandes();
             int commandeCreee = 0;
 
+            bool commandeVideRefusee = false;
+
             try
             {
-                commandeCreee = GestionCommandes.creerCommande(1, new List<LigneCommande>());
+                GestionCommandes.creerCommande(1, new List<LigneCommande>());
+            }
+            catch (InvalidOperationException)
+            {
+                commandeVideRefusee = true;
+            }
+
+            Verifier("commande sans ligne refusee", commandeVideRefusee);
+
+            try
+            {
+                commandeCreee = GestionCommandes.creerCommande(1, new List<LigneCommande>
+                {
+                    new LigneCommande
+                    {
+                        IdProduit = 11,
+                        Nom = "Poignee aluminium",
+                        PrixUnitaire = 19.90m,
+                        Quantite = 1
+                    }
+                });
             }
             catch (Exception ex)
             {

@@ -39,6 +39,19 @@ namespace MoutonBoutique
             Thread.CurrentThread.CurrentCulture = culture;
             Thread.CurrentThread.CurrentUICulture = culture;
 
+            // Toute erreur non prévue est écrite dans logs/app.log puis
+            // signalée à l'utilisateur, au lieu de fermer l'application.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) =>
+            {
+                Journal.Erreur("Interface", e.Exception);
+                MessageBox.Show(
+                    "Une erreur inattendue est survenue.\n\n" +
+                    "Le détail a été écrit dans :\n" + Journal.CheminFichier + "\n\n" +
+                    e.Exception.Message,
+                    "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 

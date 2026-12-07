@@ -89,6 +89,25 @@ namespace MoutonBoutique
         }
 
         /// <summary>
+        /// Imprime directement le récapitulatif sur l'imprimante choisie
+        /// (boîte de dialogue d'impression de Windows).
+        /// </summary>
+        public static void Imprimer(int idCommande)
+        {
+            using (FactureDocument document = CreerDocument(idCommande))
+            using (PrintDialog dialogue = new PrintDialog())
+            {
+                dialogue.Document = document;
+                dialogue.UseEXDialog = true;
+
+                if (dialogue.ShowDialog() == DialogResult.OK)
+                {
+                    document.Print();
+                }
+            }
+        }
+
+        /// <summary>
         /// Ouvre le PDF généré avec le lecteur par défaut.
         /// </summary>
         public static void Ouvrir(string chemin)
@@ -115,7 +134,10 @@ namespace MoutonBoutique
             {
                 Entete = entete,
                 Lignes = GestionCommandes.getLignesCommande(idCommande),
-                NumeroCommande = idCommande
+                NumeroCommande = idCommande,
+                Reference = GestionCommandes.getReference(idCommande),
+                Annulee = string.Equals(Convert.ToString(entete["statut"]), "annulee",
+                                        StringComparison.OrdinalIgnoreCase)
             };
         }
 
@@ -164,6 +186,12 @@ namespace MoutonBoutique
         public DataTable Lignes { get; set; }
         public int NumeroCommande { get; set; }
 
+        /// <summary>Référence lisible (CMD-AAAA-0001), vide si inconnue.</summary>
+        public string Reference { get; set; }
+
+        /// <summary>True si la commande est annulée (affichage d'un bandeau).</summary>
+        public bool Annulee { get; set; }
+
         private int indexLigne;
         private int numeroPage;
 
@@ -174,6 +202,7 @@ namespace MoutonBoutique
         private readonly Font policeEnteteTableau = new Font("Segoe UI", 9F, FontStyle.Bold);
         private readonly Font policeTotal = new Font("Segoe UI", 13F, FontStyle.Bold);
         private readonly Font policePied = new Font("Segoe UI", 8F, FontStyle.Italic);
+        private readonly Font policeAnnulation = new Font("Segoe UI", 16F, FontStyle.Bold);
 
         public FactureDocument()
         {
@@ -212,15 +241,43 @@ namespace MoutonBoutique
                          Brushes.DimGray, zone.Left, y);
 
             // ---- Numéro de facture (à droite) ----------------------------
-            string numero = "FACTURE N° " + NumeroCommande.ToString("D5");
+            string numero = Annulee
+                ? "RÉCAPITULATIF ANNULÉ — " + (string.IsNullOrEmpty(Reference)
+                    ? NumeroCommande.ToString("D5")
+                    : Reference)
+                : "FACTURE N° " + (string.IsNullOrEmpty(Reference)
+                    ? NumeroCommande.ToString("D5")
+                    : Reference);
             StringFormat aligneDroite = new StringFormat { Alignment = StringAlignment.Far };
-            g.DrawString(numero, policeSection, Brushes.Black,
+            g.DrawString(numero, policeSection, Annulee ? Brushes.Firebrick : Brushes.Black,
                          new RectangleF(zone.Left, zone.Top, zone.Width, 30), aligneDroite);
             g.DrawString("Date : " + Convert.ToDateTime(Entete["dateCommande"]).ToString("dd/MM/yyyy"),
                          policeTexte, Brushes.Black,
                          new RectangleF(zone.Left, zone.Top + 26, zone.Width, 24), aligneDroite);
 
-            y += policeSociete.GetHeight(g) + 30;
+            // ---- Bandeau d'annulation ------------------------------------
+            if (Annulee)
+            {
+                y += policeSociete.GetHeight(g) + 8;
+                RectangleF bandeau = new RectangleF(zone.Left, y, zone.Width, policeAnnulation.GetHeight(g) + 14);
+                using (SolidBrush fond = new SolidBrush(Color.FromArgb(255, 235, 235)))
+                {
+                    g.FillRectangle(fond, bandeau);
+                }
+                using (Pen bordure = new Pen(Color.Firebrick, 2F))
+                {
+                    g.DrawRectangle(bordure, bandeau.X, bandeau.Y, bandeau.Width, bandeau.Height);
+                }
+                StringFormat centre = new StringFormat { Alignment = StringAlignment.Center,
+                                                        LineAlignment = StringAlignment.Center };
+                g.DrawString("⚠  COMMANDE ANNULÉE — AUCUNE VALEUR COMPTABLE  ⚠",
+                             policeAnnulation, Brushes.Firebrick, bandeau, centre);
+                y += bandeau.Height + 16;
+            }
+            else
+            {
+                y += policeSociete.GetHeight(g) + 30;
+            }
 
             // ---- Coordonnées du client -----------------------------------
             g.DrawString("CLIENT", policeEnteteTableau, Brushes.DimGray, zone.Left, y);
@@ -287,14 +344,32 @@ namespace MoutonBoutique
             decimal total = Convert.ToDecimal(Entete["total"]);
             decimal tva = total - (total / 1.20m);
 
-            g.DrawString("TVA 20 % incluse : " + total.ToString("N2", CultureInfo.CurrentCulture) + " - " +
-                         tva.ToString("N2", CultureInfo.CurrentCulture) + " €",
-                         policePied, Brushes.DimGray, colDesignation, y + 6);
+            if (Annulee)
+            {
+                // Montant barré pour ne pas ressembler à une vente valide
+                string montantBarre = "TOTAL TTC : " + total.ToString("N2", CultureInfo.CurrentCulture) + " €";
+                g.DrawString(montantBarre, policeTotal, Brushes.Firebrick, colPrix - 30, y);
+                SizeF taille = g.MeasureString(montantBarre, policeTotal);
+                float yBarre = y + taille.Height / 2f;
+                g.DrawLine(new Pen(Color.Firebrick, 2F), colPrix - 30, yBarre,
+                           colPrix - 30 + taille.Width, yBarre);
 
-            g.DrawString("TOTAL TTC : " + total.ToString("N2", CultureInfo.CurrentCulture) + " €",
-                         policeTotal, Brushes.Black, colPrix - 30, y);
+                y += policeTotal.GetHeight(g) + 6;
+                g.DrawString("Commande annulée : aucun encaissement, aucun montant dû.",
+                             policePied, Brushes.Firebrick, colDesignation, y);
+                y += policePied.GetHeight(g) + 18;
+            }
+            else
+            {
+                g.DrawString("TVA 20 % incluse : " + total.ToString("N2", CultureInfo.CurrentCulture) + " - " +
+                             tva.ToString("N2", CultureInfo.CurrentCulture) + " €",
+                             policePied, Brushes.DimGray, colDesignation, y + 6);
 
-            y += policeTotal.GetHeight(g) + 24;
+                g.DrawString("TOTAL TTC : " + total.ToString("N2", CultureInfo.CurrentCulture) + " €",
+                             policeTotal, Brushes.Black, colPrix - 30, y);
+
+                y += policeTotal.GetHeight(g) + 24;
+            }
             g.DrawString("Merci de votre confiance.", policePied, Brushes.DimGray, zone.Left, y);
 
             DrawPiedDePage(g, zone);
@@ -325,6 +400,7 @@ namespace MoutonBoutique
                 policeEnteteTableau.Dispose();
                 policeTotal.Dispose();
                 policePied.Dispose();
+                policeAnnulation.Dispose();
             }
 
             base.Dispose(disposing);

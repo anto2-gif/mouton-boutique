@@ -146,7 +146,8 @@ namespace GestionBD.MySQL
             catch (Exception ex)
             {
                 message = "Impossible de joindre la base de données \"" + MysqlConfig.BASE + "\".\n\n"
-                        + "Vérifiez que le service MySQL (WAMP) est démarré, puis réessayez.\n\n"
+                        + "Vérifiez que le service MySQL (WAMP) est démarré et que les comptes\n"
+                        + "MySQL existent (exécuter installer.bat), puis réessayez.\n\n"
                         + "Détail technique : " + ex.Message;
                 return false;
             }
@@ -206,13 +207,6 @@ namespace GestionBD.MySQL
         {
             object resultat = getResultatRequeteScalaire(texteRequete, parametres);
             return (resultat == null || resultat == DBNull.Value) ? 0 : Convert.ToInt32(resultat);
-        }
-
-        /// <summary>Variante typée : décimal (0 si aucune valeur).</summary>
-        public static decimal getDecimalScalaire(string texteRequete, params MySqlParameter[] parametres)
-        {
-            object resultat = getResultatRequeteScalaire(texteRequete, parametres);
-            return (resultat == null || resultat == DBNull.Value) ? 0m : Convert.ToDecimal(resultat);
         }
 
         /// <summary>

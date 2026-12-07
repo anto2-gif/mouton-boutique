@@ -19,6 +19,7 @@ namespace MoutonBoutique
         private TextBox txtUsername;
         private TextBox txtPassword;
         private Button btnLogin;
+        private Button btnOeil;
         private Label lblError;
         private int tentatives;
         private bool verificationPremierLancementEffectuee;
@@ -34,10 +35,11 @@ namespace MoutonBoutique
         private void InitializeComponent()
         {
             this.Text = "Connexion - Mouton Boutique";
-            this.ClientSize = new Size(460, 420);
+            this.ClientSize = new Size(460, 448);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(248, 249, 250);
             this.Font = new Font("Segoe UI", 10F);
+            this.AutoScaleMode = AutoScaleMode.None;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -100,6 +102,27 @@ namespace MoutonBoutique
                 Font = new Font("Segoe UI", 12F)
             };
 
+            // Bouton « œil » : affiche ou masque le mot de passe saisi.
+            btnOeil = new Button
+            {
+                Text = "👁",
+                Location = new Point(416, 261),
+                Size = new Size(34, 28),
+                BackColor = Color.FromArgb(236, 240, 241),
+                ForeColor = Color.FromArgb(44, 62, 80),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 11F),
+                Cursor = Cursors.Hand
+            };
+            btnOeil.FlatAppearance.BorderSize = 0;
+            btnOeil.Click += (s, e) =>
+            {
+                bool masque = txtPassword.PasswordChar != '\0';
+                txtPassword.PasswordChar = masque ? '\0' : '•';
+                btnOeil.Text = masque ? "🙈" : "👁";
+                txtPassword.Focus();
+            };
+
             btnLogin = new Button
             {
                 Text = "Se connecter",
@@ -118,8 +141,8 @@ namespace MoutonBoutique
             lblError = new Label
             {
                 ForeColor = Color.FromArgb(192, 57, 43),
-                Location = new Point(40, 368),
-                Size = new Size(370, 42),
+                Location = new Point(40, 366),
+                Size = new Size(380, 62),
                 Visible = false,
                 Font = new Font("Segoe UI", 9F)
             };
@@ -129,7 +152,15 @@ namespace MoutonBoutique
             this.Controls.Add(lblPass);
             this.Controls.Add(txtPassword);
             this.Controls.Add(btnLogin);
+            this.Controls.Add(btnOeil);
             this.Controls.Add(lblError);
+
+            Control[] ordreTabulation = { txtUsername, txtPassword, btnOeil, btnLogin };
+
+            for (int i = 0; i < ordreTabulation.Length; i++)
+            {
+                ordreTabulation[i].TabIndex = i;
+            }
 
             this.AcceptButton = btnLogin;
             this.Shown += FrmLogin_Shown;
@@ -183,14 +214,32 @@ namespace MoutonBoutique
             try
             {
                 Cursor = Cursors.WaitCursor;
+                EtatEmpreinte etat;
                 Utilisateur utilisateur = GestionUtilisateurs.verifierIdentifiants(
-                    txtUsername.Text.Trim(), txtPassword.Text);
+                    txtUsername.Text.Trim(), txtPassword.Text, out etat);
 
                 if (utilisateur == null)
                 {
                     tentatives++;
                     txtPassword.Text = string.Empty;
+
+                    if (etat == EtatEmpreinte.FormatInattendu)
+                    {
+                        // Le compte existe, mais son empreinte n'est pas au
+                        // format commun : aucun mot de passe ne peut être vérifié.
+                        string identifiant = txtUsername.Text.Trim();
+                        AfficherErreur("Le mot de passe du compte « " + identifiant +
+                                       " » n'est pas enregistré au format attendu (PBKDF2). " +
+                                       "Demandez à un administrateur de le redéfinir.");
+                        Journal.Avertissement("Empreinte de mot de passe hors format PBKDF2 pour « " +
+                                              identifiant + " » : connexion refusée.");
+                        return;
+                    }
+
                     AfficherErreur("Identifiant ou mot de passe incorrect.");
+
+                    Journal.Avertissement("Connexion refusée pour « " +
+                                         txtUsername.Text.Trim() + " » (tentative " + tentatives + ").");
 
                     if (tentatives >= 5)
                     {
@@ -198,6 +247,7 @@ namespace MoutonBoutique
                         txtUsername.Enabled = false;
                         txtPassword.Enabled = false;
                         AfficherErreur("Compte verrouillé après 5 tentatives infructueuses. Relancez l'application.");
+                        Journal.Avertissement("Compte verrouillé après 5 tentatives infructueuses.");
                     }
                     else
                     {
@@ -211,12 +261,14 @@ namespace MoutonBoutique
                 this.DialogResult = DialogResult.OK;
                 this.Close();
             }
-            catch (MySqlException)
+            catch (MySqlException ex)
             {
-                AfficherErreur("Base de données injoignable. Vérifiez que le service MySQL (WAMP) est démarré.");
+                Journal.Erreur("Connexion MySQL", ex);
+                AfficherErreur("Connexion à la base impossible.\n\nVérifiez que MySQL (WAMP) est démarré, puis exécutez installer.bat pour créer les comptes mouton_admin / mouton_vendeur.");
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Connexion", ex);
                 AfficherErreur("Erreur inattendue : " + ex.Message);
             }
             finally

@@ -75,12 +75,14 @@ namespace MoutonBoutique
                     IdProduit = idProduit,
                     Nom = nom,
                     PrixUnitaire = prixUnitaire,
-                    Quantite = quantite
+                    Quantite = quantite,
+                    StockDisponible = stockDisponible
                 });
             }
             else
             {
                 existante.Quantite = quantiteDemandee;
+                existante.StockDisponible = stockDisponible;
             }
         }
 
@@ -109,6 +111,7 @@ namespace MoutonBoutique
             }
 
             ligne.Quantite = nouvelleQuantite;
+            ligne.StockDisponible = stockDisponible;
         }
 
         /// <summary>Supprime une ligne du panier.</summary>

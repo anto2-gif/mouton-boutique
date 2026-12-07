@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Linq;
 using MySqlConnector;
 
 namespace GestionBD.MySQL
@@ -14,6 +15,9 @@ namespace GestionBD.MySQL
         public string Nom { get; set; }
         public decimal PrixUnitaire { get; set; }
         public int Quantite { get; set; }
+
+        /// <summary>Stock total du produit, conservé pour l'affichage du panier.</summary>
+        public int StockDisponible { get; set; }
 
         public decimal SousTotal
         {
@@ -44,6 +48,20 @@ namespace GestionBD.MySQL
                 throw new ArgumentNullException("lignes");
             }
 
+            List<LigneCommande> lignesCommande = lignes.Where(l => l.Quantite > 0).ToList();
+
+            if (lignesCommande.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "La commande ne contient aucun article : elle ne peut pas être enregistrée.");
+            }
+
+            if (GestionClients.getTupleById(idClient) == null)
+            {
+                throw new InvalidOperationException(
+                    "Le client n° " + idClient + " n'existe plus : la commande ne peut pas être enregistrée.");
+            }
+
             MySqlConnection connexion = GestionBoutique.MaConnexion;
             int idCommande;
 
@@ -68,7 +86,7 @@ namespace GestionBD.MySQL
                     }
 
                     // 2. Lignes de commande (contrôle du stock par le trigger BEFORE INSERT)
-                    foreach (LigneCommande ligne in lignes)
+                    foreach (LigneCommande ligne in lignesCommande)
                     {
                         using (MySqlCommand cmd = new MySqlCommand("sp_ajouter_ligne_commande", connexion, transaction))
                         {
@@ -111,14 +129,79 @@ namespace GestionBD.MySQL
         /// <param name="limite">Nombre maximum de commandes retournées</param>
         public static DataTable getCommandes(int limite)
         {
+            return getCommandesByRecherche(string.Empty, string.Empty, limite);
+        }
+
+        /// <summary>
+        /// Recherche de commandes par mot clé (n° de commande, nom/prénom client)
+        /// et/ou par statut.
+        /// </summary>
+        public static DataTable getCommandesByRecherche(string motCle, string statut, int limite)
+        {
+            return getCommandesByRecherche(motCle, statut, null, null, limite);
+        }
+
+        /// <summary>
+        /// Recherche de commandes : mot clé (numéro ou nom/prénom du client),
+        /// statut et/ou période (bornes incluses, null = pas de borne).
+        /// Le numéro affiché est lisible (CMD-AAAA-0001) : l'identifiant
+        /// technique reste disponible dans la colonne « Id ».
+        /// </summary>
+        public static DataTable getCommandesByRecherche(string motCle, string statut,
+                                                        DateTime? du, DateTime? au, int limite)
+        {
+            string filtreMot = string.IsNullOrWhiteSpace(motCle) ? string.Empty : motCle.Trim();
+            string filtreStatut = string.IsNullOrWhiteSpace(statut) ? string.Empty : statut.Trim();
+
             return GestionBoutique.getTuplesRequeteSelect(
-                "SELECT c.id AS Numero, c.`date` AS DateCommande, c.total AS Total, c.statut AS Statut, " +
+                "SELECT c.id AS Id, " +
+                "       CONCAT('CMD-', YEAR(c.`date`), '-', LPAD(c.id, 4, '0')) AS Numero, " +
+                "       c.`date` AS DateCommande, c.total AS Total, c.statut AS Statut, " +
                 "       cl.nom AS Nom, cl.prenom AS Prenom, cl.id AS IdClient " +
                 "FROM commande c " +
                 "INNER JOIN client cl ON cl.id = c.idClient " +
+                "WHERE (@motCle = '' OR CAST(c.id AS CHAR) = @motCle " +
+                "       OR CONCAT('CMD-', YEAR(c.`date`), '-', LPAD(c.id, 4, '0')) " +
+                "          LIKE CONCAT('%', @motCle, '%') " +
+                "       OR cl.nom LIKE CONCAT('%', @motCle, '%') " +
+                "       OR cl.prenom LIKE CONCAT('%', @motCle, '%')) " +
+                "  AND (@statut = '' OR c.statut = @statut) " +
+                "  AND (@du IS NULL OR c.`date` >= @du) " +
+                "  AND (@au IS NULL OR c.`date` < DATE_ADD(@au, INTERVAL 1 DAY)) " +
                 "ORDER BY c.id DESC LIMIT @limite",
                 "commandes",
+                new MySqlParameter("@motCle", filtreMot),
+                new MySqlParameter("@statut", filtreStatut),
+                new MySqlParameter("@du", (object)du ?? DBNull.Value),
+                new MySqlParameter("@au", (object)au ?? DBNull.Value),
                 new MySqlParameter("@limite", limite));
+        }
+
+        /// <summary>
+        /// Référence lisible d'une commande (CMD-AAAA-0001), utilisée par
+        /// la liste et par les récapitulatifs imprimés.
+        /// </summary>
+        public static string getReference(int idCommande)
+        {
+            object reference = GestionBoutique.getResultatRequeteScalaire(
+                "SELECT CONCAT('CMD-', YEAR(`date`), '-', LPAD(id, 4, '0')) " +
+                "FROM commande WHERE id = @id",
+                new MySqlParameter("@id", idCommande));
+
+            return reference == null || reference == DBNull.Value
+                ? string.Empty
+                : Convert.ToString(reference);
+        }
+
+        /// <summary>
+        /// Met à jour le statut d'une commande.
+        /// </summary>
+        public static void modifierStatut(int idCommande, string statut)
+        {
+            GestionBoutique.executerRequeteAction(
+                "UPDATE commande SET statut = @statut WHERE id = @id",
+                new MySqlParameter("@statut", statut),
+                new MySqlParameter("@id", idCommande));
         }
 
         /// <summary>
@@ -159,14 +242,6 @@ namespace GestionBD.MySQL
         public static int getNbCommandes()
         {
             return GestionBoutique.getEntierScalaire("SELECT COUNT(*) FROM commande");
-        }
-
-        /// <summary>
-        /// Chiffre d'affaires cumulé.
-        /// </summary>
-        public static decimal getChiffreAffaires()
-        {
-            return GestionBoutique.getDecimalScalaire("SELECT IFNULL(SUM(total), 0) FROM commande");
         }
 
         /// <summary>

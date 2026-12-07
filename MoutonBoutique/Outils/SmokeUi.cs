@@ -59,7 +59,7 @@ namespace MoutonBoutique
                 if (principal != null)
                 {
                     foreach (string page in new[]
-                             { "ShowDashboard", "ShowClients", "ShowProduits", "ShowCommandes", "ShowUtilisateurs", "ShowDashboard" })
+                             { "ShowDashboard", "ShowClients", "ShowProduits", "ShowCommandes", "ShowCategories", "ShowUtilisateurs", "ShowDashboard" })
                     {
                         string nomPage = page;
 
@@ -117,6 +117,53 @@ namespace MoutonBoutique
                     using (FrmAjoutModifUser formulaire = new FrmAjoutModifUser())
                     {
                         formulaire.CreateControl();
+                    }
+                });
+
+                Etape("FrmAjoutModifCategorie : creation", () =>
+                {
+                    using (FrmAjoutModifCategorie formulaire = new FrmAjoutModifCategorie())
+                    {
+                        formulaire.CreateControl();
+                    }
+                });
+
+                Etape("FrmAjoutModifCategorie : renommage (id 1)", () =>
+                {
+                    using (FrmAjoutModifCategorie formulaire = new FrmAjoutModifCategorie(1))
+                    {
+                        formulaire.CreateControl();
+                    }
+                });
+
+                Etape("ExportCsv : export de deux commandes", () =>
+                {
+                    using (DataGridView grille = OutilsUi.CreerGrille())
+                    {
+                        grille.Columns.Add("Numero", "N° commande");
+                        grille.Columns.Add("Total", "Total TTC");
+                        grille.Columns.Add("Interne", "Interne");
+                        grille.Columns["Interne"].Visible = false;
+
+                        grille.Rows.Add("CMD-2026-0001", "1 379,60", 1);
+                        grille.Rows.Add("CMD-2026-0002", "1 200,00", 2);
+
+                        string chemin = Path.Combine(Path.GetTempPath(), "smokeui_commandes.csv");
+                        int nb = ExportCsv.Exporter(grille, chemin);
+
+                        string[] contenu = File.ReadAllLines(chemin);
+                        File.Delete(chemin);
+
+                        if (nb != 2 || contenu.Length != 3 ||
+                            contenu[0] != "N° commande;Total TTC" ||
+                            !contenu[1].StartsWith("CMD-2026-0001;1 379,60") ||
+                            contenu[2].Contains("Interne"))
+                        {
+                            throw new InvalidOperationException(
+                                "contenu CSV inattendu (" + nb + " ligne(s))");
+                        }
+
+                        Ecrire("        export : " + nb + " ligne(s), colonne masquee exclue");
                     }
                 });
 

@@ -58,6 +58,7 @@ namespace MoutonBoutique
             this.StartPosition = FormStartPosition.CenterParent;
             this.BackColor = Color.FromArgb(248, 249, 250);
             this.Font = new Font("Segoe UI", 10F);
+            this.AutoScaleMode = AutoScaleMode.None;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -197,6 +198,20 @@ namespace MoutonBoutique
             this.Controls.Add(btnAnnuler);
             this.Controls.Add(btnEnregistrer);
 
+            Control[] ordreTabulation =
+            {
+                txtIdentifiant, txtNom, cbRole, txtMotDePasse, txtConfirmation,
+                btnAnnuler, btnEnregistrer
+            };
+
+            for (int i = 0; i < ordreTabulation.Length; i++)
+            {
+                if (ordreTabulation[i] != null)
+                {
+                    ordreTabulation[i].TabIndex = i;
+                }
+            }
+
             this.AcceptButton = btnEnregistrer;
             this.CancelButton = btnAnnuler;
         }
@@ -225,6 +240,13 @@ namespace MoutonBoutique
 
         private void BtnEnregistrer_Click(object sender, EventArgs e)
         {
+            // Évite le double enregistrement si l'utilisateur double-clique.
+            if (!btnEnregistrer.Enabled)
+            {
+                return;
+            }
+
+            btnEnregistrer.Enabled = false;
             errorProvider.Clear();
             bool valide = true;
 
@@ -291,8 +313,13 @@ namespace MoutonBoutique
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Enregistrement compte utilisateur", ex);
                 MessageBox.Show("Impossible d'enregistrer le compte :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnEnregistrer.Enabled = true;
             }
         }
 

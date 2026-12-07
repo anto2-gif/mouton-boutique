@@ -56,6 +56,19 @@ namespace GestionBD.MySQL
         /// <returns>L'utilisateur si les identifiants sont valides, sinon null.</returns>
         public static Utilisateur verifierIdentifiants(string identifiant, string motDePasse)
         {
+            EtatEmpreinte etat;
+            return verifierIdentifiants(identifiant, motDePasse, out etat);
+        }
+
+        /// <summary>
+        /// Vérifie un couple identifiant / mot de passe et indique, en cas
+        /// d'échec, si l'empreinte stockée était dans un format non géré.
+        /// </summary>
+        /// <returns>L'utilisateur si les identifiants sont valides, sinon null.</returns>
+        public static Utilisateur verifierIdentifiants(string identifiant, string motDePasse, out EtatEmpreinte etat)
+        {
+            etat = EtatEmpreinte.CompteInconnu;
+
             if (string.IsNullOrWhiteSpace(identifiant) || string.IsNullOrEmpty(motDePasse))
             {
                 return null;
@@ -94,7 +107,9 @@ namespace GestionBD.MySQL
             DataRow ligne = table.Rows[0];
             string empreinte = Convert.ToString(ligne["password"]);
 
-            if (!MotDePasseValide(motDePasse, empreinte))
+            etat = VerifierMotDePasse(motDePasse, empreinte);
+
+            if (etat != EtatEmpreinte.Valide)
             {
                 return null;
             }
@@ -300,23 +315,36 @@ namespace GestionBD.MySQL
         /// </summary>
         public static bool MotDePasseValide(string motDePasse, string empreinteStockee)
         {
+            return VerifierMotDePasse(motDePasse, empreinteStockee) == EtatEmpreinte.Valide;
+        }
+
+        /// <summary>
+        /// Vérifie un mot de passe et distingue trois cas : mot de passe
+        /// correct, mot de passe incorrect, ou empreinte qui n'est pas au
+        /// format attendu (PBKDF2-HMAC-SHA256, 100 000 itérations au moins).
+        ///
+        /// Le dernier cas mérite un message à part : aucun mot de passe ne
+        /// pourrait être vérifié tant que le compte n'a pas été réinitialisé.
+        /// </summary>
+        public static EtatEmpreinte VerifierMotDePasse(string motDePasse, string empreinteStockee)
+        {
             if (string.IsNullOrEmpty(empreinteStockee) ||
                 string.IsNullOrEmpty(motDePasse) ||
                 !empreinteStockee.StartsWith("PBKDF2$", StringComparison.Ordinal))
             {
-                return false;
+                return EtatEmpreinte.FormatInattendu;
             }
 
             string[] morceaux = empreinteStockee.Split('$');
             if (morceaux.Length != 4)
             {
-                return false;
+                return EtatEmpreinte.FormatInattendu;
             }
 
             int iterations;
             if (!int.TryParse(morceaux[1], out iterations) || iterations < IterationsParDefaut)
             {
-                return false;
+                return EtatEmpreinte.FormatInattendu;
             }
 
             byte[] sel;
@@ -329,16 +357,18 @@ namespace GestionBD.MySQL
             }
             catch (FormatException)
             {
-                return false;
+                return EtatEmpreinte.FormatInattendu;
             }
 
             if (sel.Length < 8 || attendu.Length != TailleCle)
             {
-                return false;
+                return EtatEmpreinte.FormatInattendu;
             }
 
             byte[] calcule = Deriver(motDePasse, sel, iterations);
-            return ComparaisonConstante(calcule, attendu);
+            return ComparaisonConstante(calcule, attendu)
+                ? EtatEmpreinte.Valide
+                : EtatEmpreinte.Incorrecte;
         }
 
         #region méthodes internes de cryptographie
@@ -395,5 +425,23 @@ namespace GestionBD.MySQL
         }
 
         #endregion
+    }
+
+    /// <summary>
+    /// État d'une empreinte de mot de passe lue en base.
+    /// </summary>
+    public enum EtatEmpreinte
+    {
+        /// <summary>Empreinte au format attendu, mot de passe correct.</summary>
+        Valide,
+
+        /// <summary>Empreinte au format attendu, mais mot de passe incorrect.</summary>
+        Incorrecte,
+
+        /// <summary>Empreinte absente ou dans un format non géré (BCRYPT, corrompue...).</summary>
+        FormatInattendu,
+
+        /// <summary>Aucun compte ne porte cet identifiant.</summary>
+        CompteInconnu
     }
 }

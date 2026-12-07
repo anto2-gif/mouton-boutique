@@ -78,32 +78,38 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="FrmDemarrage.cs">
+    <Compile Include="Forms\FrmDemarrage.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="FrmLogin.cs">
+    <Compile Include="Forms\FrmLogin.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="FrmAjoutModifClient.cs">
+    <Compile Include="Forms\FrmAjoutModifClient.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="FrmCommandes.cs">
+    <Compile Include="Forms\FrmCommandes.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="FrmDemarrage.Designer.cs">
+    <Compile Include="Forms\FrmDemarrage.Designer.cs">
       <DependentUpon>FrmDemarrage.cs</DependentUpon>
     </Compile>
-    <Compile Include="FrmAjoutModifProduit.cs">
+    <Compile Include="Forms\FrmAjoutModifProduit.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="FrmAjoutModifUser.cs">
+    <Compile Include="Forms\FrmAjoutModifUser.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="Panier.cs" />
-    <Compile Include="FacturePdf.cs" />
-    <Compile Include="AutoTest.cs" />
-    <Compile Include="SmokeUi.cs" />
-    <Compile Include="GestionInterface.cs" />
+    <Compile Include="Forms\FrmAjoutModifCategorie.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Metier\Panier.cs" />
+    <Compile Include="Metier\FacturePdf.cs" />
+    <Compile Include="Outils\AutoTest.cs" />
+    <Compile Include="Outils\SmokeUi.cs" />
+    <Compile Include="Outils\GestionInterface.cs" />
+    <Compile Include="Outils\OutilsUi.cs" />
+    <Compile Include="Outils\Journal.cs" />
+    <Compile Include="Outils\ExportCsv.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="Properties\Resources.resx">

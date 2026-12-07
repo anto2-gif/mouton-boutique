@@ -31,6 +31,7 @@ namespace MoutonBoutique
         private Button btnClients;
         private Button btnProduits;
         private Button btnCommandes;
+        private Button btnCategories;
         private Button btnUtilisateurs;
         private Button btnActif;
 
@@ -50,10 +51,21 @@ namespace MoutonBoutique
         private Label lblStatutProduits;
 
         private DataGridView dgvCommandes;
+        private TextBox txtRechercheCommandes;
+        private ComboBox cbStatutsCommandes;
+        private DataGridView dgvDetailCommande;
+        private Label lblTitreDetailCommande;
         private Label lblStatutCommandes;
 
         private DataGridView dgvUtilisateurs;
         private Label lblStatutUtilisateurs;
+
+        private DataGridView dgvCategories;
+        private Label lblStatutCategories;
+
+        private CheckBox chkReappro;
+        private DateTimePicker dtpDu;
+        private DateTimePicker dtpAu;
 
         private Timer timerRecherche;
         private Action rechercheEnAttente;
@@ -79,11 +91,14 @@ namespace MoutonBoutique
         private void CreateModernUI()
         {
             this.Text = "Mouton Boutique - Gestion de la boutique";
-            this.ClientSize = new Size(1440, 860);
-            this.MinimumSize = new Size(1180, 720);
+            // Interface dessinée en pixels : pas de mise à l'échelle automatique.
+            // Le faire AVANT de changer la police, sinon le changement de police
+            // regrossit la fenêtre (1600×900 → 1680×1061) après le bornage.
+            this.AutoScaleMode = AutoScaleMode.None;
+            this.Font = new Font("Segoe UI", 10F);
+            OutilsUi.AjusterTaille(this, new Size(1440, 860), new Size(1180, 720));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(248, 249, 250);
-            this.Font = new Font("Segoe UI", 10F);
 
             timerRecherche = new Timer { Interval = 300 };
             timerRecherche.Tick += (s, e) =>
@@ -165,6 +180,10 @@ namespace MoutonBoutique
 
             if (EstAdmin)
             {
+                btnCategories = CreerBoutonMenu("🏷️  Catégories");
+                btnCategories.Click += (s, e) => ShowCategories();
+                menu.Controls.Add(btnCategories);
+
                 btnUtilisateurs = CreerBoutonMenu("🔐  Utilisateurs");
                 btnUtilisateurs.Click += (s, e) => ShowUtilisateurs();
                 menu.Controls.Add(btnUtilisateurs);
@@ -188,11 +207,14 @@ namespace MoutonBoutique
 
             lblRole = new Label
             {
-                Text = utilisateur == null ? "-" : "Rôle : " + utilisateur.LibelleRole,
+                Text = utilisateur == null
+                    ? "-"
+                    : "Rôle : " + utilisateur.LibelleRole + "\nSession MySQL : " +
+                      MysqlConfig.Utilisateur(utilisateur.Role),
                 Dock = DockStyle.Top,
-                Height = 24,
+                Height = 40,
                 ForeColor = Color.FromArgb(150, 165, 180),
-                Font = new Font("Segoe UI", 9F)
+                Font = new Font("Segoe UI", 8.5F)
             };
 
             Button btnDeconnexion = new Button
@@ -298,7 +320,8 @@ namespace MoutonBoutique
         {
             btnActif = bouton;
 
-            foreach (Button b in new Button[] { btnHome, btnClients, btnProduits, btnCommandes, btnUtilisateurs })
+            foreach (Button b in new Button[]
+                     { btnHome, btnClients, btnProduits, btnCommandes, btnCategories, btnUtilisateurs })
             {
                 if (b == null)
                 {
@@ -309,37 +332,6 @@ namespace MoutonBoutique
                 b.BackColor = actif ? Color.FromArgb(52, 152, 219) : Color.FromArgb(22, 45, 75);
                 b.ForeColor = actif ? Color.White : Color.FromArgb(185, 195, 205);
             }
-        }
-
-        private static DataGridView CreerGrille()
-        {
-            DataGridView grille = new DataGridView
-            {
-                Dock = DockStyle.Fill,
-                BackgroundColor = Color.White,
-                BorderStyle = BorderStyle.None,
-                AllowUserToAddRows = false,
-                AllowUserToDeleteRows = false,
-                AllowUserToResizeRows = false,
-                ReadOnly = true,
-                RowHeadersVisible = false,
-                MultiSelect = false,
-                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                ColumnHeadersHeight = 36
-            };
-
-            grille.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(52, 73, 94);
-            grille.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-            grille.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            grille.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(52, 73, 94);
-            grille.DefaultCellStyle.Font = new Font("Segoe UI", 9.5F);
-            grille.DefaultCellStyle.SelectionBackColor = Color.FromArgb(52, 152, 219);
-            grille.DefaultCellStyle.SelectionForeColor = Color.White;
-            grille.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(245, 246, 247);
-            grille.RowTemplate.Height = 30;
-
-            return grille;
         }
 
         private static Button CreerBoutonAction(string texte, Color couleur)
@@ -609,9 +601,12 @@ namespace MoutonBoutique
                 if (lblKpiProduits != null) lblKpiProduits.Text = nbProduits.ToString();
                 if (lblKpiCommandes != null) lblKpiCommandes.Text = nbCommandes.ToString();
                 if (lblKpiCA != null) lblKpiCA.Text = chiffreAffaires.ToString("N0") + " €";
+
+                MettreAJourBadgeReappro();
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Chargement statistiques", ex);
                 MessageBox.Show("Impossible de charger les statistiques :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
@@ -634,7 +629,7 @@ namespace MoutonBoutique
                 Padding = new Padding(22)
             };
 
-            dgvClients = CreerGrille();
+            dgvClients = OutilsUi.CreerGrille();
             dgvClients.CellDoubleClick += (s, e) => ModifierClientSelectionne();
             dgvClients.KeyDown += DgvClients_KeyDown;
 
@@ -719,6 +714,13 @@ namespace MoutonBoutique
             barre.Controls.Add(btnAjouter);
             barre.Controls.Add(btnModifier);
             barre.Controls.Add(btnSupprimer);
+
+            txtRechercheClients.TabIndex = 0;
+            cbVilles.TabIndex = 1;
+            dgvClients.TabIndex = 2;
+            btnAjouter.TabIndex = 3;
+            btnModifier.TabIndex = 4;
+            btnSupprimer.TabIndex = 5;
 
             lblStatutClients = new Label
             {
@@ -917,6 +919,222 @@ namespace MoutonBoutique
 
         #endregion
 
+        #region catégories
+
+        private void ShowCategories()
+        {
+            if (!EstAdmin)
+            {
+                MessageBox.Show("Accès réservé à l'administrateur.", "Droits insuffisants",
+                                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            SetActif(btnCategories);
+            SetEntete("Gestion des catégories",
+                      "Créer, renommer ou supprimer une catégorie du catalogue");
+            pnlContent.Controls.Clear();
+
+            Panel page = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(22)
+            };
+
+            dgvCategories = OutilsUi.CreerGrille();
+            dgvCategories.CellDoubleClick += (s, e) => ModifierCategorieSelectionnee();
+            dgvCategories.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Delete)
+                {
+                    SupprimerCategorieSelectionnee();
+                }
+            };
+
+            FlowLayoutPanel barre = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 50,
+                WrapContents = false,
+                Padding = new Padding(0, 0, 0, 10)
+            };
+
+            Button btnAjouter = CreerBoutonAction("➕  Ajouter", Color.FromArgb(39, 174, 96));
+            btnAjouter.Margin = new Padding(0, 8, 8, 0);
+            btnAjouter.Click += (s, e) => OuvrirFormulaireCategorie(null);
+
+            Button btnModifier = CreerBoutonAction("✏️  Renommer", Color.FromArgb(52, 152, 219));
+            btnModifier.Margin = new Padding(0, 8, 8, 0);
+            btnModifier.Click += (s, e) => ModifierCategorieSelectionnee();
+
+            Button btnSupprimer = CreerBoutonAction("🗑️  Supprimer", Color.FromArgb(192, 57, 43));
+            btnSupprimer.Margin = new Padding(0, 8, 8, 0);
+            btnSupprimer.Click += (s, e) => SupprimerCategorieSelectionnee();
+
+            ToolTip info = new ToolTip { ShowAlways = true };
+            info.SetToolTip(dgvCategories, "Double-cliquez sur une ligne pour renommer la catégorie.");
+            info.SetToolTip(btnSupprimer,
+                "Les produits de la catégorie restent au catalogue, sans catégorie.");
+
+            barre.Controls.Add(btnAjouter);
+            barre.Controls.Add(btnModifier);
+            barre.Controls.Add(btnSupprimer);
+
+            lblStatutCategories = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 26,
+                Font = new Font("Segoe UI", 9F, FontStyle.Italic),
+                ForeColor = Color.Gray,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            dgvCategories.TabIndex = 0;
+            btnAjouter.TabIndex = 1;
+            btnModifier.TabIndex = 2;
+            btnSupprimer.TabIndex = 3;
+
+            page.Controls.Add(dgvCategories);
+            page.Controls.Add(lblStatutCategories);
+            page.Controls.Add(barre);
+
+            pnlContent.Controls.Add(page);
+
+            ChargerListeCategories();
+        }
+
+        private void ChargerListeCategories()
+        {
+            try
+            {
+                dgvCategories.DataSource = GestionCategories.getTuplesAvecCompteur();
+
+                if (dgvCategories.Columns.Count > 0)
+                {
+                    dgvCategories.Columns["id"].HeaderText = "N°";
+                    dgvCategories.Columns["id"].FillWeight = 25;
+                    dgvCategories.Columns["libelle"].HeaderText = "Catégorie";
+                    dgvCategories.Columns["libelle"].FillWeight = 200;
+                    dgvCategories.Columns["nbProduits"].HeaderText = "Produits";
+                    dgvCategories.Columns["nbProduits"].FillWeight = 60;
+                    dgvCategories.Columns["nbProduits"].DefaultCellStyle.Alignment =
+                        DataGridViewContentAlignment.MiddleCenter;
+                }
+
+                if (lblStatutCategories != null)
+                {
+                    lblStatutCategories.Text = dgvCategories.Rows.Count + " catégorie(s) au catalogue";
+                }
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Chargement catégories", ex);
+                MessageBox.Show("Impossible de charger les catégories :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ModifierCategorieSelectionnee()
+        {
+            if (!EstAdmin || dgvCategories.CurrentRow == null)
+            {
+                return;
+            }
+
+            int id = Convert.ToInt32(dgvCategories.CurrentRow.Cells["id"].Value);
+            OuvrirFormulaireCategorie(id);
+        }
+
+        private void SupprimerCategorieSelectionnee()
+        {
+            if (!EstAdmin)
+            {
+                MessageBox.Show("Seul un administrateur peut supprimer une catégorie.",
+                                "Droits insuffisants", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (dgvCategories.CurrentRow == null)
+            {
+                return;
+            }
+
+            int id = Convert.ToInt32(dgvCategories.CurrentRow.Cells["id"].Value);
+            string libelle = Convert.ToString(dgvCategories.CurrentRow.Cells["libelle"].Value);
+
+            if (MessageBox.Show(
+                    "Supprimer la catégorie « " + libelle + " » ?\n\n" +
+                    "Ses produits resteront au catalogue, sans catégorie.",
+                    "Confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                GestionCategories.supprimer(id);
+                ChargerListeCategories();
+                MettreAJourBadgeReappro();
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Suppression catégorie", ex);
+                MessageBox.Show("Suppression impossible :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void OuvrirFormulaireCategorie(int? idCategorie)
+        {
+            if (!EstAdmin)
+            {
+                return;
+            }
+
+            using (FrmAjoutModifCategorie formulaire = new FrmAjoutModifCategorie(idCategorie))
+            {
+                if (formulaire.ShowDialog(this) == DialogResult.OK)
+                {
+                    if (btnActif == btnCategories)
+                    {
+                        ChargerListeCategories();
+                    }
+                    else
+                    {
+                        ShowCategories();
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Affiche dans le menu le nombre de produits sous le seuil de
+        /// réapprovisionnement (silencieux si la base est injoignable).
+        /// </summary>
+        private void MettreAJourBadgeReappro()
+        {
+            if (btnProduits == null)
+            {
+                return;
+            }
+
+            try
+            {
+                int nb = GestionProduits.getNbProduitsAReapprovisionner();
+
+                btnProduits.Text = nb > 0
+                    ? "📦  Produits  ⚠ " + nb
+                    : "📦  Produits";
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Badge réapprovisionnement", ex);
+            }
+        }
+
+        #endregion
+
         #region produits
 
         private void ShowProduits()
@@ -932,7 +1150,7 @@ namespace MoutonBoutique
                 Padding = new Padding(22)
             };
 
-            dgvProduits = CreerGrille();
+            dgvProduits = OutilsUi.CreerGrille();
             dgvProduits.CellDoubleClick += (s, e) => ModifierProduitSelectionne();
             dgvProduits.KeyDown += DgvProduits_KeyDown;
             dgvProduits.CellFormatting += DgvProduits_CellFormatting;
@@ -954,7 +1172,7 @@ namespace MoutonBoutique
 
             txtRechercheProduits = new TextBox
             {
-                Width = 240,
+                Width = 160,
                 Margin = new Padding(0, 8, 14, 0),
                 Font = new Font("Segoe UI", 10F)
             };
@@ -969,7 +1187,7 @@ namespace MoutonBoutique
 
             cbCategories = new ComboBox
             {
-                Width = 170,
+                Width = 130,
                 Margin = new Padding(0, 8, 16, 0),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 10F)
@@ -983,16 +1201,29 @@ namespace MoutonBoutique
             };
 
             Button btnAjouter = CreerBoutonAction("➕  Ajouter", Color.FromArgb(39, 174, 96));
-            btnAjouter.Margin = new Padding(0, 8, 8, 0);
+            btnAjouter.Width = 125;
+            btnAjouter.Margin = new Padding(0, 8, 6, 0);
             btnAjouter.Click += (s, e) => OuvrirFormulaireProduit(null);
 
             Button btnModifier = CreerBoutonAction("✏️  Modifier", Color.FromArgb(52, 152, 219));
-            btnModifier.Margin = new Padding(0, 8, 8, 0);
+            btnModifier.Width = 125;
+            btnModifier.Margin = new Padding(0, 8, 6, 0);
             btnModifier.Click += (s, e) => ModifierProduitSelectionne();
 
             Button btnSupprimer = CreerBoutonAction("🗑️  Supprimer", Color.FromArgb(192, 57, 43));
-            btnSupprimer.Margin = new Padding(0, 8, 8, 0);
+            btnSupprimer.Width = 125;
+            btnSupprimer.Margin = new Padding(0, 8, 6, 0);
             btnSupprimer.Click += (s, e) => SupprimerProduitSelectionne();
+
+            chkReappro = new CheckBox
+            {
+                Text = "⚠ À réapprovisionner",
+                AutoSize = true,
+                Margin = new Padding(0, 11, 12, 0),
+                ForeColor = Color.FromArgb(192, 57, 43),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold)
+            };
+            chkReappro.CheckedChanged += (s, e) => ChargerProduits();
 
             btnAjouter.Enabled = EstAdmin;
             btnModifier.Enabled = EstAdmin;
@@ -1015,6 +1246,7 @@ namespace MoutonBoutique
             barre.Controls.Add(txtRechercheProduits);
             barre.Controls.Add(lblCategorie);
             barre.Controls.Add(cbCategories);
+            barre.Controls.Add(chkReappro);
             barre.Controls.Add(btnAjouter);
             barre.Controls.Add(btnModifier);
             barre.Controls.Add(btnSupprimer);
@@ -1027,6 +1259,14 @@ namespace MoutonBoutique
                 ForeColor = Color.Gray,
                 TextAlign = ContentAlignment.MiddleLeft
             };
+
+            txtRechercheProduits.TabIndex = 0;
+            cbCategories.TabIndex = 1;
+            chkReappro.TabIndex = 2;
+            dgvProduits.TabIndex = 3;
+            btnAjouter.TabIndex = 4;
+            btnModifier.TabIndex = 5;
+            btnSupprimer.TabIndex = 6;
 
             page.Controls.Add(dgvProduits);
             page.Controls.Add(lblStatutProduits);
@@ -1078,16 +1318,25 @@ namespace MoutonBoutique
                     idCategorie = Convert.ToInt32(cbCategories.SelectedValue);
                 }
 
-                dgvProduits.DataSource = GestionProduits.getTuplesByRecherche(motCle, idCategorie);
+                dgvProduits.DataSource = (chkReappro != null && chkReappro.Checked)
+                    ? GestionProduits.getProduitsAReapprovisionner()
+                    : GestionProduits.getTuplesByRecherche(motCle, idCategorie);
+
                 MettreEnFormeProduits();
 
                 if (lblStatutProduits != null)
                 {
-                    lblStatutProduits.Text = dgvProduits.Rows.Count + " produit(s) affiché(s)";
+                    lblStatutProduits.Text = dgvProduits.Rows.Count + " produit(s) affiché(s)" +
+                        (chkReappro != null && chkReappro.Checked
+                            ? " — stock inférieur ou égal au seuil de réapprovisionnement"
+                            : string.Empty);
                 }
+
+                MettreAJourBadgeReappro();
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Chargement produits", ex);
                 MessageBox.Show("Impossible de charger les produits :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -1103,7 +1352,7 @@ namespace MoutonBoutique
             string[] colonnesCachees =
             {
                 "type", "material", "prix", "dimensions", "couleurs",
-                "image", "categorie_id", "fournisseur_id"
+                "image", "categorie_id", "fournisseur_id", "seuil"
             };
 
             foreach (string col in colonnesCachees)
@@ -1151,11 +1400,27 @@ namespace MoutonBoutique
             }
 
             int stock;
+            int seuil = 5;
 
-            if (int.TryParse(Convert.ToString(e.Value), out stock) && stock <= 0)
+            if (dgvProduits.Columns.Contains("seuil") && e.RowIndex >= 0 &&
+                dgvProduits.Rows[e.RowIndex].Cells["seuil"].Value != null &&
+                dgvProduits.Rows[e.RowIndex].Cells["seuil"].Value != DBNull.Value)
             {
-                e.CellStyle.ForeColor = Color.FromArgb(192, 57, 43);
-                e.CellStyle.Font = new Font(dgvProduits.Font, FontStyle.Bold);
+                seuil = Convert.ToInt32(dgvProduits.Rows[e.RowIndex].Cells["seuil"].Value);
+            }
+
+            if (int.TryParse(Convert.ToString(e.Value), out stock))
+            {
+                if (stock <= 0)
+                {
+                    e.CellStyle.ForeColor = Color.FromArgb(192, 57, 43);
+                    e.CellStyle.Font = new Font(dgvProduits.Font, FontStyle.Bold);
+                }
+                else if (stock <= seuil)
+                {
+                    e.CellStyle.ForeColor = Color.FromArgb(211, 84, 0);
+                    e.CellStyle.Font = new Font(dgvProduits.Font, FontStyle.Bold);
+                }
             }
         }
 
@@ -1259,7 +1524,7 @@ namespace MoutonBoutique
         private void ShowCommandes()
         {
             SetActif(btnCommandes);
-            SetEntete("Commandes", "Historique des commandes et prise de commande");
+            SetEntete("Commandes", "Historique, suivi de statut, détail des articles et prise de commande");
             pnlContent.Controls.Clear();
 
             Panel page = new Panel
@@ -1269,37 +1534,191 @@ namespace MoutonBoutique
                 Padding = new Padding(22)
             };
 
-            dgvCommandes = CreerGrille();
+            dgvCommandes = OutilsUi.CreerGrille();
             dgvCommandes.CellDoubleClick += (s, e) => ApercuCommandeSelectionnee();
+            dgvCommandes.SelectionChanged += (s, e) => ChargerDetailCommande();
+            dgvCommandes.CellFormatting += DgvCommandes_CellFormatting;
 
             FlowLayoutPanel barre = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 50,
+                Height = 52,
                 WrapContents = false,
                 Padding = new Padding(0, 0, 0, 10)
             };
 
+            Label lblRech = new Label
+            {
+                Text = "🔍",
+                AutoSize = true,
+                Margin = new Padding(0, 12, 4, 0)
+            };
+
+            txtRechercheCommandes = new TextBox
+            {
+                Width = 180,
+                Margin = new Padding(0, 8, 10, 0),
+                Font = new Font("Segoe UI", 10F)
+            };
+            txtRechercheCommandes.TextChanged += (s, e) => DemanderRecherche(ChargerCommandes);
+
+            Label lblStatutFiltre = new Label
+            {
+                Text = "Statut :",
+                AutoSize = true,
+                Margin = new Padding(0, 12, 4, 0)
+            };
+
+            cbStatutsCommandes = new ComboBox
+            {
+                Width = 135,
+                Margin = new Padding(0, 8, 12, 0),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10F)
+            };
+            cbStatutsCommandes.Items.AddRange(new object[] { "Tous", "validee", "en preparation", "livree", "annulee" });
+            cbStatutsCommandes.SelectedIndex = 0;
+            cbStatutsCommandes.SelectedIndexChanged += (s, e) =>
+            {
+                if (!chargementEnCours) ChargerCommandes();
+            };
+
             Button btnNouvelle = CreerBoutonAction("🛒  Nouvelle commande", Color.FromArgb(39, 174, 96));
-            btnNouvelle.Margin = new Padding(0, 8, 8, 0);
+            btnNouvelle.Width = 182;
+            btnNouvelle.Margin = new Padding(0, 6, 6, 0);
             btnNouvelle.Click += (s, e) => OuvrirCommandes();
 
             Button btnApercu = CreerBoutonAction("🖨️  Aperçu", Color.FromArgb(52, 73, 94));
-            btnApercu.Margin = new Padding(0, 8, 8, 0);
+            btnApercu.Width = 115;
+            btnApercu.Margin = new Padding(0, 6, 6, 0);
             btnApercu.Click += (s, e) => ApercuCommandeSelectionnee();
 
-            Button btnPdf = CreerBoutonAction("📄  Générer le PDF", Color.FromArgb(230, 126, 34));
-            btnPdf.Margin = new Padding(0, 8, 8, 0);
+            Button btnPdf = CreerBoutonAction("📄  PDF", Color.FromArgb(230, 126, 34));
+            btnPdf.Width = 100;
+            btnPdf.Margin = new Padding(0, 6, 6, 0);
             btnPdf.Click += (s, e) => GenererPdfCommandeSelectionnee();
 
-            Button btnActualiser = CreerBoutonAction("🔄  Actualiser", Color.FromArgb(52, 152, 219));
-            btnActualiser.Margin = new Padding(0, 8, 8, 0);
-            btnActualiser.Click += (s, e) => ChargerCommandes();
+            Button btnImprimer = CreerBoutonAction("🖨️  Imprimer", Color.FromArgb(52, 73, 94));
+            btnImprimer.Width = 135;
+            btnImprimer.Margin = new Padding(0, 6, 6, 0);
+            btnImprimer.Click += (s, e) => ImprimerCommandeSelectionnee();
 
+            barre.Controls.Add(lblRech);
+            barre.Controls.Add(txtRechercheCommandes);
+            barre.Controls.Add(lblStatutFiltre);
+            barre.Controls.Add(cbStatutsCommandes);
             barre.Controls.Add(btnNouvelle);
             barre.Controls.Add(btnApercu);
             barre.Controls.Add(btnPdf);
-            barre.Controls.Add(btnActualiser);
+            barre.Controls.Add(btnImprimer);
+
+            // ---- Seconde barre : période, statut, annulation, export ------
+            FlowLayoutPanel barreOutils = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 44,
+                WrapContents = false,
+                Padding = new Padding(0, 4, 0, 4)
+            };
+
+            Label lblDu = new Label
+            {
+                Text = "Du :",
+                AutoSize = true,
+                Margin = new Padding(0, 9, 4, 0)
+            };
+            dtpDu = new DateTimePicker
+            {
+                Width = 118,
+                Format = DateTimePickerFormat.Short,
+                ShowCheckBox = true,
+                Checked = false,
+                Margin = new Padding(0, 5, 10, 0),
+                Font = new Font("Segoe UI", 9.5F)
+            };
+            dtpDu.ValueChanged += (s, e) =>
+            {
+                if (!chargementEnCours) ChargerCommandes();
+            };
+
+            Label lblAu = new Label
+            {
+                Text = "Au :",
+                AutoSize = true,
+                Margin = new Padding(0, 9, 4, 0)
+            };
+            dtpAu = new DateTimePicker
+            {
+                Width = 118,
+                Format = DateTimePickerFormat.Short,
+                ShowCheckBox = true,
+                Checked = false,
+                Margin = new Padding(0, 5, 14, 0),
+                Font = new Font("Segoe UI", 9.5F)
+            };
+            dtpAu.ValueChanged += (s, e) =>
+            {
+                if (!chargementEnCours) ChargerCommandes();
+            };
+
+            Button btnStatut = CreerBoutonAction("🔄  Statut", Color.FromArgb(52, 152, 219));
+            btnStatut.Width = 115;
+            btnStatut.Margin = new Padding(0, 4, 6, 0);
+            btnStatut.Enabled = EstAdmin;
+            btnStatut.Click += (s, e) => ChangerStatutCommandeSelectionnee();
+
+            Button btnSupprimerCmd = CreerBoutonAction("🗑️  Annuler", Color.FromArgb(192, 57, 43));
+            btnSupprimerCmd.Width = 120;
+            btnSupprimerCmd.Margin = new Padding(0, 4, 6, 0);
+            btnSupprimerCmd.Enabled = EstAdmin;
+            btnSupprimerCmd.Click += (s, e) => SupprimerCommandeSelectionnee();
+
+            Button btnCsv = CreerBoutonAction("📤  CSV", Color.FromArgb(127, 140, 141));
+            btnCsv.Width = 110;
+            btnCsv.Margin = new Padding(0, 4, 0, 0);
+            btnCsv.Click += (s, e) => ExporterCommandesCsv();
+
+            barreOutils.Controls.Add(lblDu);
+            barreOutils.Controls.Add(dtpDu);
+            barreOutils.Controls.Add(lblAu);
+            barreOutils.Controls.Add(dtpAu);
+            barreOutils.Controls.Add(btnStatut);
+            barreOutils.Controls.Add(btnSupprimerCmd);
+            barreOutils.Controls.Add(btnCsv);
+
+            txtRechercheCommandes.TabIndex = 0;
+            cbStatutsCommandes.TabIndex = 1;
+            dtpDu.TabIndex = 2;
+            dtpAu.TabIndex = 3;
+            dgvCommandes.TabIndex = 4;
+            btnNouvelle.TabIndex = 5;
+            btnApercu.TabIndex = 6;
+            btnPdf.TabIndex = 7;
+            btnImprimer.TabIndex = 8;
+            btnStatut.TabIndex = 9;
+            btnSupprimerCmd.TabIndex = 10;
+            btnCsv.TabIndex = 11;
+
+            Panel pnlDetail = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 200,
+                Padding = new Padding(0, 12, 0, 0),
+                BackColor = Color.White
+            };
+
+            lblTitreDetailCommande = new Label
+            {
+                Text = "Détail des articles de la commande sélectionnée",
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(22, 45, 75)
+            };
+
+            dgvDetailCommande = OutilsUi.CreerGrille();
+            pnlDetail.Controls.Add(dgvDetailCommande);
+            pnlDetail.Controls.Add(lblTitreDetailCommande);
 
             lblStatutCommandes = new Label
             {
@@ -1311,7 +1730,9 @@ namespace MoutonBoutique
             };
 
             page.Controls.Add(dgvCommandes);
+            page.Controls.Add(pnlDetail);
             page.Controls.Add(lblStatutCommandes);
+            page.Controls.Add(barreOutils);
             page.Controls.Add(barre);
 
             pnlContent.Controls.Add(page);
@@ -1323,8 +1744,18 @@ namespace MoutonBoutique
         {
             try
             {
-                dgvCommandes.DataSource = GestionCommandes.getCommandes(100);
+                string motCle = txtRechercheCommandes == null ? string.Empty : txtRechercheCommandes.Text.Trim();
+                string statut = (cbStatutsCommandes == null || cbStatutsCommandes.SelectedIndex <= 0)
+                    ? string.Empty
+                    : Convert.ToString(cbStatutsCommandes.SelectedItem);
+
+                DateTime? du = (dtpDu != null && dtpDu.Checked) ? (DateTime?)dtpDu.Value.Date : null;
+                DateTime? au = (dtpAu != null && dtpAu.Checked) ? (DateTime?)dtpAu.Value.Date : null;
+
+                dgvCommandes.DataSource = GestionCommandes.getCommandesByRecherche(
+                    motCle, statut, du, au, 100);
                 MettreEnFormeCommandes();
+                ChargerDetailCommande();
 
                 if (lblStatutCommandes != null)
                 {
@@ -1334,6 +1765,7 @@ namespace MoutonBoutique
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Chargement commandes", ex);
                 MessageBox.Show("Impossible de charger les commandes :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -1346,8 +1778,13 @@ namespace MoutonBoutique
                 return;
             }
 
-            dgvCommandes.Columns["Numero"].HeaderText = "N°";
-            dgvCommandes.Columns["Numero"].FillWeight = 30;
+            dgvCommandes.Columns["Numero"].HeaderText = "N° commande";
+            dgvCommandes.Columns["Numero"].FillWeight = 95;
+
+            if (dgvCommandes.Columns.Contains("Id"))
+            {
+                dgvCommandes.Columns["Id"].Visible = false;
+            }
             dgvCommandes.Columns["DateCommande"].HeaderText = "Date";
             dgvCommandes.Columns["DateCommande"].FillWeight = 80;
             dgvCommandes.Columns["DateCommande"].DefaultCellStyle.Format = "dd/MM/yyyy HH:mm";
@@ -1363,6 +1800,161 @@ namespace MoutonBoutique
             dgvCommandes.Columns["Statut"].HeaderText = "Statut";
             dgvCommandes.Columns["Statut"].FillWeight = 60;
             dgvCommandes.Columns["IdClient"].Visible = false;
+        }
+
+        private void DgvCommandes_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
+        {
+            if (e.RowIndex < 0 || dgvCommandes.Columns[e.ColumnIndex].Name != "Statut" || e.Value == null)
+            {
+                return;
+            }
+
+            string statut = Convert.ToString(e.Value).Trim().ToLowerInvariant();
+            if (statut == "validee")
+            {
+                e.CellStyle.ForeColor = Color.FromArgb(39, 174, 96);
+                e.CellStyle.Font = new Font(dgvCommandes.Font, FontStyle.Bold);
+            }
+            else if (statut == "en preparation")
+            {
+                e.CellStyle.ForeColor = Color.FromArgb(41, 128, 185);
+                e.CellStyle.Font = new Font(dgvCommandes.Font, FontStyle.Bold);
+            }
+            else if (statut == "livree")
+            {
+                e.CellStyle.ForeColor = Color.FromArgb(22, 160, 133);
+                e.CellStyle.Font = new Font(dgvCommandes.Font, FontStyle.Bold);
+            }
+            else if (statut == "annulee")
+            {
+                e.CellStyle.ForeColor = Color.FromArgb(192, 57, 43);
+                e.CellStyle.Font = new Font(dgvCommandes.Font, FontStyle.Bold);
+            }
+        }
+
+        private void ChargerDetailCommande()
+        {
+            if (dgvDetailCommande == null || lblTitreDetailCommande == null)
+            {
+                return;
+            }
+
+            if (dgvCommandes == null || dgvCommandes.CurrentRow == null)
+            {
+                dgvDetailCommande.DataSource = null;
+                lblTitreDetailCommande.Text = "Détail des articles : aucune commande sélectionnée";
+                return;
+            }
+
+            int numero = Convert.ToInt32(dgvCommandes.CurrentRow.Cells["Id"].Value);
+            string reference = Convert.ToString(dgvCommandes.CurrentRow.Cells["Numero"].Value);
+            string client = Convert.ToString(dgvCommandes.CurrentRow.Cells["Prenom"].Value) + " " +
+                            Convert.ToString(dgvCommandes.CurrentRow.Cells["Nom"].Value);
+
+            lblTitreDetailCommande.Text = "Détail de la commande " + reference + " — " + client.Trim();
+
+            try
+            {
+                dgvDetailCommande.DataSource = GestionCommandes.getLignesCommande(numero);
+
+                if (dgvDetailCommande.Columns.Count > 0)
+                {
+                    if (dgvDetailCommande.Columns.Contains("idProduit"))
+                        dgvDetailCommande.Columns["idProduit"].Visible = false;
+                    dgvDetailCommande.Columns["Produit"].HeaderText = "Produit";
+                    dgvDetailCommande.Columns["Produit"].FillWeight = 180;
+                    dgvDetailCommande.Columns["Quantite"].HeaderText = "Qté";
+                    dgvDetailCommande.Columns["Quantite"].FillWeight = 45;
+                    dgvDetailCommande.Columns["Quantite"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+                    dgvDetailCommande.Columns["PrixUnitaire"].HeaderText = "Prix unitaire TTC";
+                    dgvDetailCommande.Columns["PrixUnitaire"].FillWeight = 75;
+                    dgvDetailCommande.Columns["PrixUnitaire"].DefaultCellStyle.Format = "C2";
+                    dgvDetailCommande.Columns["PrixUnitaire"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                    dgvDetailCommande.Columns["SousTotal"].HeaderText = "Sous-total TTC";
+                    dgvDetailCommande.Columns["SousTotal"].FillWeight = 75;
+                    dgvDetailCommande.Columns["SousTotal"].DefaultCellStyle.Format = "C2";
+                    dgvDetailCommande.Columns["SousTotal"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+                }
+            }
+            catch (Exception ex)
+            {
+                lblTitreDetailCommande.Text = "Impossible de charger le détail : " + ex.Message;
+            }
+        }
+
+        private void ChangerStatutCommandeSelectionnee()
+        {
+            if (!EstAdmin) return;
+
+            int numero = NumeroCommandeSelectionnee();
+            if (numero == 0) return;
+
+            string reference = Convert.ToString(dgvCommandes.CurrentRow.Cells["Numero"].Value);
+            string actuel = Convert.ToString(dgvCommandes.CurrentRow.Cells["Statut"].Value);
+            string[] statuts = { "validee", "en preparation", "livree", "annulee" };
+            int idx = Array.IndexOf(statuts, actuel);
+            string suivant = statuts[(idx + 1) % statuts.Length];
+
+            string effet = string.Empty;
+
+            if (suivant == "annulee")
+            {
+                effet = "\n\nLe stock des articles sera restitué.";
+            }
+            else if (actuel == "annulee")
+            {
+                effet = "\n\nLe stock des articles sera de nouveau décompté.";
+            }
+
+            if (MessageBox.Show(
+                    "Passer la commande " + reference + " du statut « " + actuel +
+                    " » à « " + suivant + " » ?" + effet,
+                    "Changer le statut", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                GestionCommandes.modifierStatut(numero, suivant);
+                ChargerCommandes();
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Changement statut commande", ex);
+                MessageBox.Show("Modification du statut impossible :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void SupprimerCommandeSelectionnee()
+        {
+            if (!EstAdmin) return;
+
+            int numero = NumeroCommandeSelectionnee();
+            if (numero == 0) return;
+
+            string reference = GestionCommandes.getReference(numero);
+
+            if (MessageBox.Show(
+                    "Supprimer définitivement la commande " + reference + " ?\n\n" +
+                    "Le stock des articles commandés sera automatiquement restitué.",
+                    "Confirmation", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                GestionCommandes.supprimerCommande(numero);
+                ChargerCommandes();
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Suppression commande", ex);
+                MessageBox.Show("Suppression impossible :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void OuvrirCommandes()
@@ -1391,7 +1983,7 @@ namespace MoutonBoutique
                 return 0;
             }
 
-            return Convert.ToInt32(dgvCommandes.CurrentRow.Cells["Numero"].Value);
+            return Convert.ToInt32(dgvCommandes.CurrentRow.Cells["Id"].Value);
         }
 
         private void ApercuCommandeSelectionnee()
@@ -1444,6 +2036,68 @@ namespace MoutonBoutique
             }
         }
 
+        private void ImprimerCommandeSelectionnee()
+        {
+            int numero = NumeroCommandeSelectionnee();
+
+            if (numero == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                FacturePdf.Imprimer(numero);
+            }
+            catch (Exception ex)
+            {
+                Journal.Erreur("Impression récapitulatif commande", ex);
+                MessageBox.Show("Impression impossible :\n\n" + ex.Message,
+                                "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
+            }
+        }
+
+        private void ExporterCommandesCsv()
+        {
+            if (dgvCommandes == null || dgvCommandes.Rows.Count == 0)
+            {
+                MessageBox.Show("La liste des commandes est vide : rien à exporter.",
+                                "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (SaveFileDialog dialogue = new SaveFileDialog())
+            {
+                dialogue.Title = "Exporter les commandes au format CSV";
+                dialogue.Filter = "Fichier CSV|*.csv";
+                dialogue.FileName = "commandes_" + DateTime.Now.ToString("yyyy-MM-dd") + ".csv";
+
+                if (dialogue.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                try
+                {
+                    int nb = ExportCsv.Exporter(dgvCommandes, dialogue.FileName);
+
+                    MessageBox.Show(nb + " commande(s) exportée(s) :\n\n" + dialogue.FileName,
+                                    "Export CSV", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception ex)
+                {
+                    Journal.Erreur("Export CSV commandes", ex);
+                    MessageBox.Show("Export impossible :\n\n" + ex.Message, "Erreur",
+                                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
         #endregion
 
         #region utilisateurs
@@ -1468,7 +2122,7 @@ namespace MoutonBoutique
                 Padding = new Padding(22)
             };
 
-            dgvUtilisateurs = CreerGrille();
+            dgvUtilisateurs = OutilsUi.CreerGrille();
 
             FlowLayoutPanel barre = new FlowLayoutPanel
             {
@@ -1542,6 +2196,7 @@ namespace MoutonBoutique
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Chargement utilisateurs", ex);
                 MessageBox.Show("Impossible de charger les utilisateurs :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

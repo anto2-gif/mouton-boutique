@@ -25,6 +25,7 @@ namespace MoutonBoutique
         private TextBox txtDescription;
         private TextBox txtPrix;
         private TextBox txtStock;
+        private TextBox txtSeuil;
         private TextBox txtUw;
         private TextBox txtDimensions;
         private TextBox txtCouleurs;
@@ -57,10 +58,12 @@ namespace MoutonBoutique
         private void InitializeComponent()
         {
             this.Text = idProduit.HasValue ? "Modifier un produit" : "Nouveau produit";
-            this.ClientSize = new Size(800, 740);
+            OutilsUi.AjusterTaille(this, new Size(800, 740), new Size(720, 620));
+            this.AutoScroll = true;
             this.StartPosition = FormStartPosition.CenterParent;
             this.BackColor = Color.FromArgb(248, 249, 250);
             this.Font = new Font("Segoe UI", 10F);
+            this.AutoScaleMode = AutoScaleMode.None;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -106,6 +109,7 @@ namespace MoutonBoutique
             txtDescription = CreerChamp("Description", y); y += 48;
             txtPrix = CreerChamp("Prix TTC (€) *", y); y += 48;
             txtStock = CreerChamp("Stock *", y); y += 48;
+            txtSeuil = CreerChamp("Seuil de réappro *", y); y += 48;
             txtUw = CreerChamp("Perf. Uw", y); y += 48;
             txtDimensions = CreerChamp("Dimensions", y); y += 48;
             txtCouleurs = CreerChamp("Couleurs", y); y += 48;
@@ -224,6 +228,8 @@ namespace MoutonBoutique
 
             txtPrix.Validating += TxtPrix_Validating;
             txtStock.Validating += TxtStock_Validating;
+            txtSeuil.Validating += TxtSeuil_Validating;
+            txtSeuil.MaxLength = 4;
 
             btnEnregistrer = new Button
             {
@@ -255,6 +261,18 @@ namespace MoutonBoutique
             };
             btnAnnuler.FlatAppearance.BorderSize = 0;
             this.Controls.Add(btnAnnuler);
+
+            Control[] ordreTabulation =
+            {
+                txtName, cbType, cbMaterial, txtDescription, txtPrix, txtStock, txtSeuil,
+                txtUw, txtDimensions, txtCouleurs, cbCategorie, cbFournisseur,
+                txtImage, btnParcourir, chkActive, btnAnnuler, btnEnregistrer
+            };
+
+            for (int i = 0; i < ordreTabulation.Length; i++)
+            {
+                ordreTabulation[i].TabIndex = i;
+            }
 
             this.AcceptButton = btnEnregistrer;
             this.CancelButton = btnAnnuler;
@@ -378,6 +396,9 @@ namespace MoutonBoutique
             txtDescription.Text = Convert.ToString(ligne["description"]);
             txtPrix.Text = Convert.ToDecimal(ligne["prix_unitaire"]).ToString("0.00");
             txtStock.Text = Convert.ToString(ligne["stock"]);
+            txtSeuil.Text = ligne["seuil"] == DBNull.Value
+                ? "5"
+                : Convert.ToString(ligne["seuil"]);
             txtUw.Text = Convert.ToString(ligne["uw"]);
             txtDimensions.Text = Convert.ToString(ligne["dimensions"]);
             txtCouleurs.Text = Convert.ToString(ligne["couleurs"]);
@@ -458,8 +479,30 @@ namespace MoutonBoutique
             errorProvider.SetError(txtStock, string.Empty);
         }
 
+        private void TxtSeuil_Validating(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            int seuil;
+
+            if (!int.TryParse(txtSeuil.Text.Trim(), out seuil) || seuil < 0)
+            {
+                errorProvider.SetError(txtSeuil,
+                    "Le seuil doit être un nombre entier positif (0 pour désactiver l'alerte).");
+                e.Cancel = true;
+                return;
+            }
+
+            errorProvider.SetError(txtSeuil, string.Empty);
+        }
+
         private void BtnEnregistrer_Click(object sender, EventArgs e)
         {
+            // Évite le double enregistrement si l'utilisateur double-clique.
+            if (!btnEnregistrer.Enabled)
+            {
+                return;
+            }
+
+            btnEnregistrer.Enabled = false;
             errorProvider.SetError(txtName, string.Empty);
 
             bool saisieValide = this.ValidateChildren();
@@ -485,6 +528,7 @@ namespace MoutonBoutique
                 string description = txtDescription.Text.Trim();
                 decimal prix = Convert.ToDecimal(txtPrix.Text.Trim().Replace('.', ','));
                 int stock = Convert.ToInt32(txtStock.Text.Trim());
+                int seuil = Convert.ToInt32(txtSeuil.Text.Trim());
                 string uw = txtUw.Text.Trim();
                 string dimensions = txtDimensions.Text.Trim();
                 string couleurs = txtCouleurs.Text.Trim();
@@ -496,16 +540,15 @@ namespace MoutonBoutique
                 if (idProduit.HasValue)
                 {
                     GestionProduits.modifier(idProduit.Value, name, type, material, description,
-                                             prix, stock, uw, dimensions, couleurs, image,
+                                             prix, stock, seuil, uw, dimensions, couleurs, image,
                                              active, idCategorie, idFournisseur);
                     IdProduitEnregistre = idProduit.Value;
                 }
                 else
                 {
-                    GestionProduits.ajouter(name, type, material, description,
-                                            prix, stock, uw, dimensions, couleurs, image,
-                                            active, idCategorie, idFournisseur);
-                    IdProduitEnregistre = 1;
+                    IdProduitEnregistre = GestionProduits.ajouter(
+                        name, type, material, description, prix, stock, seuil, uw, dimensions,
+                        couleurs, image, active, idCategorie, idFournisseur);
                 }
 
                 this.DialogResult = DialogResult.OK;
@@ -513,8 +556,13 @@ namespace MoutonBoutique
             }
             catch (Exception ex)
             {
+                Journal.Erreur("Enregistrement produit", ex);
                 MessageBox.Show("L'enregistrement a échoué :\n\n" + ex.Message,
                                 "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                btnEnregistrer.Enabled = true;
             }
         }
 

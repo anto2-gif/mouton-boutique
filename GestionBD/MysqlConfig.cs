@@ -41,23 +41,19 @@ namespace GestionBD.MySQL
         }
 
         /// <summary>
-        /// Construit une chaîne de connexion propre via MySqlConnectionStringBuilder
-        /// (jamais par concaténation).
+        /// Nom du compte MySQL utilisé pour un rôle (affichage de la session).
         /// </summary>
-        public static string Construire(string utilisateur, string motDePasse)
+        /// <param name="role">"admin" ou "user"</param>
+        public static string Utilisateur(string role)
         {
-            MySqlConnectionStringBuilder builder = new MySqlConnectionStringBuilder();
-            builder.Server = SERVEUR;
-            builder.Port = PORT;
-            builder.Database = BASE;
-            builder.UserID = utilisateur;
-            builder.Password = motDePasse;
-            builder.CharacterSet = "utf8mb4";
-            builder.SslMode = MySqlSslMode.Preferred;
-            builder.ConnectionTimeout = 10;
-            builder.DefaultCommandTimeout = 30;
-            builder.AllowUserVariables = true;
-            return builder.ConnectionString;
+            try
+            {
+                return new MySqlConnectionStringBuilder(ChaineConnexion(role)).UserID;
+            }
+            catch (Exception)
+            {
+                return "-";
+            }
         }
     }
 }

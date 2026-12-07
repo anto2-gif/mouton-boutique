@@ -17,6 +17,11 @@ apercu_facture.png
 
 # Sujets / grilles d'évaluation (documents, pas du code)
 zAP*.docx
+zAP*.odt
+
+# Outils de l'éditeur
+.freebuff/
+.vscode/
 
 # Divers
 *.log

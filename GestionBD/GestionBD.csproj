@@ -75,6 +75,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="GestionBoutique.cs" />
+    <Compile Include="GestionCategories.cs" />
     <Compile Include="GestionClients.cs" />
     <Compile Include="GestionCommandes.cs" />
     <Compile Include="GestionProduits.cs" />
