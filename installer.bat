@@ -14,8 +14,9 @@ echo Base    : mouton_boutique (MySQL local, WAMP)
 echo Scripts : sql\mouton_boutique.sql puis sql\comptes_mysql.sql
 echo.
 echo ATTENTION : sql\mouton_boutique.sql recree les tables de la base
-echo (schema, routines, triggers, jeu de demonstration et comptes
-echo clients). Les donnees deja saisies seront remplacees.
+echo (schema, routines, triggers, jeu de demonstration, comptes clients
+echo et comptes d'administration). Les donnees deja saisies seront
+echo remplacees : lancez sauvegarde.bat avant si necessaire.
 echo.
 
 if not exist "%~dp0sql\mouton_boutique.sql" (
@@ -28,7 +29,11 @@ if not exist "%~dp0sql\mouton_boutique.sql" (
 set /p ROOT_PASSWORD=Mot de passe du compte root MySQL : 
 set MYSQL_PWD=%ROOT_PASSWORD%
 
-call :Executer mouton_boutique.sql || goto :Echec
+rem --- La base doit exister avant l'import du schema ---
+"%MYSQL%" -u root -e "CREATE DATABASE IF NOT EXISTS mouton_boutique CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+if errorlevel 1 goto :Echec
+
+call :Executer mouton_boutique.sql mouton_boutique || goto :Echec
 call :Executer comptes_mysql.sql || goto :Echec
 
 set MYSQL_PWD=
@@ -47,9 +52,10 @@ pause
 exit /b 1
 
 :Executer
+rem %1 = fichier SQL, %2 = base a selectionner (facultatif)
 echo.
 echo --- sql\%~1 ---
-"%MYSQL%" -u root --default-character-set=utf8mb4 < "%~dp0sql\%~1"
+"%MYSQL%" -u root --default-character-set=utf8mb4 %2 < "%~dp0sql\%~1"
 if errorlevel 1 (
     echo [ERREUR] echec du script sql\%~1
     exit /b 1
